@@ -27,6 +27,8 @@ class SettingsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        ViewCompat.setAccessibilityHeading(binding.fontPreviewTitle, true)
+        binding.fontPreviewFrame.clipToOutline = true
         supportActionBar?.apply {
             setDisplayHomeAsUpEnabled(true)
             setHomeActionContentDescription(R.string.navigate_back)

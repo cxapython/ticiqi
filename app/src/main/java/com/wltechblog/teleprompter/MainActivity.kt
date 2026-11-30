@@ -17,8 +17,8 @@ import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.drawable.GradientDrawable
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -36,6 +36,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.TooltipCompat
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -52,7 +53,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import com.wltechblog.teleprompter.databinding.ActivityMainBinding
 import java.io.File
@@ -87,7 +87,7 @@ class MainActivity : AppCompatActivity() {
     private var hasBothLenses = false
     private var activeRecording: Recording? = null
     private var stoppingRecording = false
-    private lateinit var recordIdleTint: ColorStateList
+    private var recordingSeconds = 0L
 
     private val scrollFrame = object : Runnable {
         override fun run() {
@@ -134,14 +134,20 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(binding.root)
+        ViewCompat.setOnApplyWindowInsetsListener(binding.safeContent) { view, insets ->
+            val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(binding.safeContent)
         draft = LocalDraft(filesDir)
         scrollRate = ScrollRate(resources.displayMetrics.density)
         lensFacing = savedInstanceState?.getInt(STATE_LENS, lensFacing) ?: lensFacing
         speed = savedInstanceState?.getInt(STATE_SPEED, speed) ?: speed
         appliedDefaultSpeed = savedInstanceState?.getInt(STATE_DEFAULT_SPEED)?.takeIf { it > 0 }
         scrollStarted = savedInstanceState?.getBoolean(STATE_SCROLL_STARTED) ?: false
-        recordIdleTint = requireNotNull(binding.recordButton.backgroundTintList)
         setupControls()
         adaptLayout(resources.configuration)
         restoreDraft(reset = false)
@@ -192,6 +198,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupControls() = with(binding) {
+        ViewCompat.setAccessibilityHeading(captureTitle, true)
+        promptCard.clipToOutline = true
         editButton.setOnClickListener { editor.launch(Intent(this@MainActivity, DraftEditorActivity::class.java)) }
         importButton.setOnClickListener { confirmImport { launchPicker() } }
         settingsButton.setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
@@ -199,6 +207,9 @@ class MainActivity : AppCompatActivity() {
         switchCameraButton.setOnClickListener { switchCamera() }
         playPauseButton.setOnClickListener { if (playing) pauseScroll() else startScroll() }
         resetButton.setOnClickListener { resetScroll() }
+        listOf(editButton, importButton, switchCameraButton, settingsButton).forEach {
+            TooltipCompat.setTooltipText(it, it.contentDescription)
+        }
         scrollSpeed.isSaveEnabled = false
         scrollSpeed.bind(speed - 1) { progress, _ ->
             speed = progress + 1
@@ -218,58 +229,55 @@ class MainActivity : AppCompatActivity() {
         val opacity = prefs.getInt(SettingsActivity.KEY_OPACITY, SettingsActivity.DEFAULT_OPACITY)
         val defaultSpeed = prefs.getInt(SettingsActivity.KEY_DEFAULT_SPEED, SettingsActivity.DEFAULT_SPEED)
         binding.scriptText.textSize = fontSize.coerceIn(12, 72).toFloat()
-        binding.promptScroll.setBackgroundColor(promptTint(opacity))
+        (binding.promptCard.background.mutate() as GradientDrawable).setColor(promptTint(opacity))
         if (appliedDefaultSpeed != defaultSpeed) {
             binding.scrollSpeed.progress = (defaultSpeed - 1).coerceIn(0, 99)
             appliedDefaultSpeed = defaultSpeed
         }
         smallPreview = prefs.getBoolean(SettingsActivity.KEY_SMALL_PREVIEW, false)
-        WindowCompat.getInsetsController(window, binding.root).apply {
-            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            if (smallPreview) show(WindowInsetsCompat.Type.systemBars()) else hide(WindowInsetsCompat.Type.systemBars())
-        }
         updatePreviewLayout()
     }
 
     private fun adaptLayout(configuration: Configuration) = with(binding) {
         val sideControls = configuration.screenWidthDp >= 360 &&
             (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE || configuration.screenHeightDp < 340)
-        sideControlsWidth = if (sideControls) dp((configuration.screenWidthDp * 0.48f).toInt().coerceAtMost(236)) else 0
+        sideControlsWidth = if (sideControls) dp((configuration.screenWidthDp * 0.42f).toInt().coerceIn(216, 280)) else 0
         body.orientation = if (sideControls) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         promptStage.layoutParams = if (sideControls) {
             LinearLayout.LayoutParams(0, -1, 1f)
         } else {
             LinearLayout.LayoutParams(-1, 0, 1f)
         }
-        controls.layoutParams = if (sideControls) {
-            LinearLayout.LayoutParams(sideControlsWidth, -1)
-        } else {
-            LinearLayout.LayoutParams(-1, -2)
+        controls.layoutParams = LinearLayout.LayoutParams(if (sideControls) sideControlsWidth else -1, -2).apply {
+            gravity = Gravity.BOTTOM
         }
-        promptControlsScroll.layoutParams = LinearLayout.LayoutParams(-1, -2)
         updatePreviewLayout()
     }
 
     private fun updatePreviewLayout() = with(binding) {
         val ready = videoCapture != null && granted(Manifest.permission.CAMERA)
-        val inset = if (ready && smallPreview) dp(SMALL_PREVIEW_WIDTH_DP + 8) else 0
-        val promptParams = promptScroll.layoutParams as LinearLayout.LayoutParams
-        if (promptParams.marginEnd != inset) {
-            promptParams.marginEnd = inset
-            promptScroll.layoutParams = promptParams
+        val pip = ready && smallPreview
+        val previewWidth = minOf(dp(SMALL_PREVIEW_WIDTH_DP), promptStage.width / 3)
+        val inset = if (pip && previewWidth > 0) previewWidth + dp(8) else 0
+        val cardParams = promptCard.layoutParams as FrameLayout.LayoutParams
+        if (cardParams.marginEnd != inset) {
+            cardParams.marginEnd = inset
+            promptCard.layoutParams = cardParams
         }
-        cameraSpace.isVisible = ready && !smallPreview && body.orientation == LinearLayout.VERTICAL &&
-            resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
-        if (ready && smallPreview) {
-            val top = body.top + promptStage.top + promptStage.paddingTop
-            val end = promptStage.paddingEnd + sideControlsWidth
-            val height = (promptStage.height - promptStage.paddingTop - promptStage.paddingBottom)
-                .coerceIn(1, dp(144))
-            placePreview(dp(SMALL_PREVIEW_WIDTH_DP), height, top, end)
+        if (pip) {
+            val top = safeContent.top + body.top + promptStage.top + promptStage.paddingTop
+            val end = safeContent.paddingEnd + promptStage.paddingEnd + sideControlsWidth
+            val height = (promptStage.height - promptStage.paddingTop).coerceIn(1, dp(144))
+            placePreview(previewWidth.coerceAtLeast(1), height, top, end)
         } else {
             placePreview(-1, -1, 0, 0)
         }
-        cameraPreview.visibility = if (ready) View.VISIBLE else View.INVISIBLE
+        if (cameraPreview.clipToOutline != pip) {
+            cameraPreview.setBackgroundResource(if (pip) R.drawable.bg_preview_pip else 0)
+            cameraPreview.clipToOutline = pip
+        }
+        cameraPreview.isVisible = ready
+        cameraPlaceholder.isVisible = !ready
     }
 
     private fun placePreview(width: Int, height: Int, top: Int, end: Int) {
@@ -387,11 +395,19 @@ class MainActivity : AppCompatActivity() {
         playPauseButton.isEnabled = hasScript
         resetButton.isEnabled = hasScript
         scrollSpeed.isEnabled = hasScript
-        playPauseButton.setText(when {
+        playPauseButton.setImageResource(if (playing) R.drawable.ic_prompt_pause else R.drawable.ic_prompt_play)
+        playPauseButton.contentDescription = getString(when {
             playing -> R.string.pause
             scrollStarted -> R.string.resume_scroll
             else -> R.string.play
         })
+        playLabel.setText(when {
+            playing -> R.string.pause_short
+            scrollStarted -> R.string.resume_short
+            else -> R.string.play_short
+        })
+        playLabel.alpha = if (hasScript) 1f else 0.58f
+        resetLabel.alpha = playLabel.alpha
     }
 
     private fun startScroll() {
@@ -528,18 +544,17 @@ class MainActivity : AppCompatActivity() {
     private fun updateCameraControls() = with(binding) {
         val recording = activeRecording != null
         val missing = missingPermissions()
-        val status = when {
-            recording -> if (stoppingRecording) 0 else R.string.recording_indicator
-            Manifest.permission.CAMERA in missing -> R.string.permission_camera
-            cameraLoading -> R.string.camera_loading
-            videoCapture == null -> R.string.camera_unavailable
-            Manifest.permission.RECORD_AUDIO in missing -> R.string.permission_audio
-            Manifest.permission.WRITE_EXTERNAL_STORAGE in missing -> R.string.permission_storage
-            else -> 0
-        }
-        cameraStatus.isVisible = status != 0
-        if (status != 0) cameraStatus.setText(status)
-        recordButton.setText(when {
+        val status = getString(when {
+            Manifest.permission.CAMERA in missing -> R.string.camera_off
+            cameraLoading -> R.string.camera_loading_short
+            videoCapture == null -> R.string.camera_unavailable_short
+            Manifest.permission.RECORD_AUDIO in missing -> R.string.camera_mic_off
+            Manifest.permission.WRITE_EXTERNAL_STORAGE in missing -> R.string.camera_storage_off
+            lensFacing == CameraSelector.LENS_FACING_FRONT -> R.string.camera_front
+            else -> R.string.camera_back
+        })
+        if (cameraStatus.text != status) cameraStatus.text = status
+        val action = getString(when {
             stoppingRecording -> R.string.recording_finishing
             recording -> R.string.stop_recording
             Manifest.permission.CAMERA in missing -> R.string.enable_camera
@@ -548,10 +563,25 @@ class MainActivity : AppCompatActivity() {
             videoCapture == null -> R.string.camera_retry
             else -> R.string.record
         })
+        val label = if (recording && !stoppingRecording) getString(R.string.recording_indicator) else action
+        if (recordLabel.text != label) recordLabel.text = label
+        recordTime.isVisible = recording
+        if (recording) recordTime.text = formatRecordingTime(recordingSeconds)
+        recordButton.contentDescription = action
+        // Give the shutter's action and the reason for a permission/retry state separate semantics.
+        val hint = when {
+            recording -> 0
+            Manifest.permission.CAMERA in missing -> R.string.permission_camera
+            cameraLoading -> 0
+            videoCapture == null -> R.string.camera_unavailable
+            Manifest.permission.RECORD_AUDIO in missing -> R.string.permission_audio
+            Manifest.permission.WRITE_EXTERNAL_STORAGE in missing -> R.string.permission_storage
+            else -> 0
+        }
+        ViewCompat.setStateDescription(recordButton, if (hint == 0) null else getString(hint))
+        recordButton.setImageResource(if (recording) R.drawable.ic_shutter_stop else R.drawable.ic_shutter_record)
         recordButton.isEnabled = !stoppingRecording && !cameraLoading && !importing
-        recordButton.backgroundTintList = if (recording && !stoppingRecording) {
-            ColorStateList.valueOf(ContextCompat.getColor(this@MainActivity, R.color.recording_red))
-        } else recordIdleTint
+        recordButton.alpha = if (recordButton.isEnabled) 1f else 0.52f
         switchCameraButton.isEnabled = !recording && videoCapture != null && hasBothLenses
         editButton.isEnabled = !recording && !importing
         importButton.isEnabled = !recording && !importing
@@ -584,8 +614,12 @@ class MainActivity : AppCompatActivity() {
                 legacyFile = file
                 capture.output.prepareRecording(this, FileOutputOptions.Builder(file).build())
             }
+            recordingSeconds = 0
             activeRecording = pending.withAudioEnabled().start(ContextCompat.getMainExecutor(this)) { event ->
-                if (event is VideoRecordEvent.Finalize) onRecordingFinalized(event, legacyFile)
+                when (event) {
+                    is VideoRecordEvent.Finalize -> onRecordingFinalized(event, legacyFile)
+                    is VideoRecordEvent.Start, is VideoRecordEvent.Status -> showRecordedDuration(event)
+                }
             }
             updateCameraControls()
         } catch (error: SecurityException) {
@@ -597,6 +631,18 @@ class MainActivity : AppCompatActivity() {
             logAndToast(error, R.string.recording_error)
         }
     }
+
+    private fun showRecordedDuration(event: VideoRecordEvent) {
+        if (activeRecording == null || stoppingRecording || isDestroyed) return
+        val seconds = event.recordingStats.recordedDurationNanos / 1_000_000_000L
+        if (recordingSeconds != seconds) {
+            recordingSeconds = seconds
+            binding.recordTime.text = formatRecordingTime(seconds)
+        }
+    }
+
+    private fun formatRecordingTime(seconds: Long) =
+        getString(R.string.recording_time, seconds / 60, seconds % 60)
 
     @Suppress("DEPRECATION") // Only used on API 24–28, which have no RELATIVE_PATH in MediaStore.
     private fun legacyRecordingFile(path: String, name: String): File {

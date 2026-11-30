@@ -4,34 +4,39 @@
 
 ## 使用
 
-1. 点 **编辑稿件**，直接输入或用 **粘贴** 把文本插入光标处，再点 **保存并返回**。保存的是一份应用私有草稿，下次打开恢复；清空后保存可删除稿件内容。退出未保存的编辑时会提示确认。
-2. 也可 **导入 TXT**。支持 UTF-8（带或不带 BOM），稿件上限 128 KiB。导入成功会替换并保存当前草稿；导入失败、文件为空或取消选择时，原稿保留。
-3. 点 **开始滚动**，拖速度滑块立即生效。滚动时可以直接拖稿件定位，松手继续；也可用 **暂停滚动**、**继续滚动** 和 **回到开头**。
-4. 点 **启用相机** 按系统提示授权，默认打开前摄，后摄可手动切换；设备只有一颗镜头时用可用的镜头。允许相机但拒绝麦克风时仍可预览和提词。录像需要麦克风权限，Android 7–9 还需要存储权限。
-5. 默认相机铺满屏幕，稿件叠在预览上方。**设置**里可切换小窗相机、调整字号、默认滚速和稿件底色不透明度。录像时保留暂停、调速和 **停止录制** 按钮。MP4 带原声，保存在公共相册的 `Movies/TeleprompterCN`，不含稿件或按钮。App 无网络权限、无账号、无系统悬浮窗；录像不在后台继续。
+1.1 的拍摄页参考剪映手机提词拍摄的布局：取景铺底，提词卡靠近镜头，录制和调速留在底部；横屏时主要控件移到侧边。界面与图标为独立实现，未使用剪映素材或标识。
+
+1. 点顶部的 **编辑稿件** 图标，直接输入或用 **粘贴** 把文本插入光标处，再点 **保存并返回**。保存的是一份应用私有草稿，下次打开恢复；清空后保存可删除稿件内容。退出未保存的编辑时会提示确认。
+2. 也可点顶部的 **导入 TXT** 图标。支持 UTF-8（带或不带 BOM），稿件上限 128 KiB。导入成功会替换并保存当前草稿；导入失败、文件为空或取消选择时，原稿保留。
+3. 点快门左侧的 **播放**，拖底部速度滑杆立即生效，录制中也可调速。滚动时可以直接拖稿件定位，松手继续；也可用 **暂停滚动**、**继续滚动** 和 **回到开头**。
+4. 首次点中央圆形快门上的 **启用相机** 按系统提示授权。默认打开前摄，点顶部 **翻转镜头** 可切换后摄；设备只有一颗镜头时用可用的镜头。允许相机但拒绝麦克风时仍可预览和提词。录像需要麦克风权限，Android 7–9 还需要存储权限。
+5. 默认相机铺满屏幕，稿件叠在预览上方。**设置**里可切换小窗相机、调整字号、默认滚速和稿件底色不透明度。点红色圆形快门开始录制，出现计时后再点中央方形按钮停止；播放/暂停、回顶部与调速仍可用。MP4 带原声，保存在公共相册的 `Movies/TeleprompterCN`，不含稿件或按钮。App 无网络权限、无账号、无系统悬浮窗；录像不在后台继续。
 
 ## 本地构建与验证
 
 使用 JDK 17、Gradle 8.14.4、Android SDK Platform 34 和 Build Tools 34.0.0。仓库使用 AGP 8.7.3、Kotlin 2.0.20、CameraX 1.3.4，已固定各依赖版本；首次构建会从 Google Maven、Maven Central 或 Gradle Plugin Portal 取所需依赖。
 
 ```sh
+export JAVA_HOME="$(/usr/libexec/java_home -v 17)" # macOS；其他平台指定本机 JDK 17
 export ANDROID_HOME="$HOME/Library/Android/sdk" # 按本机路径修改
 ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 # 已有系统 Gradle 8.14.4 且工作目录受沙盒限制时，也可直接使用：
 mkdir -p .gradle/android
 ANDROID_USER_HOME="$PWD/.gradle/android" \
-  gradle --no-daemon --no-watch-fs -Pkotlin.compiler.execution.strategy=in-process \
+  gradle --offline --no-daemon --no-watch-fs -Pkotlin.compiler.execution.strategy=in-process \
   :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`；配套源码归档：`build/distributions/teleprompter-cn-source.tar.gz`。归档包括构建配置、Gradle wrapper、完整源码、资源、测试与许可；不含本机密钥、SDK、Gradle 缓存或 `local.properties`。重新构建会使用构建机的调试签名，APK 字节未必与交付件相同。
+离线命令要求 SDK 和 Gradle 依赖已缓存；`ANDROID_USER_HOME` 指向仓库的可写目录，原调试签名规则不变。已有 APK 的覆盖安装需使用相同的调试证书。本机 1.0 交付 APK 使用 `$HOME/.android/debug.keystore`；若全局目录不可写，可用 `install -m 600 "$HOME/.android/debug.keystore" "$ANDROID_USER_HOME/debug.keystore"` 将其复制到一个全新的、未跟踪的 `ANDROID_USER_HOME`，再运行离线构建。不要把密钥加入 Git 或源码归档。
+
+- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`；1.1 交付 APK 另存为 `build/distributions/teleprompter-cn-1.1.apk`，不覆盖 1.0。配套源码归档与 APK 一同分发。归档包括构建配置、Gradle wrapper、完整源码、资源、测试与许可；不含本机密钥、SDK、Gradle 缓存或 `local.properties`。重新构建会使用构建机的调试签名，APK 字节未必与交付件相同。
 - 测试报告：`app/build/reports/tests/testDebugUnitTest/index.html`；Lint 报告：`app/build/reports/lint-results-debug.html`。
 - `aapt dump badging`、`aapt dump permissions` 可核对 APK 的包名、默认中文标签和权限；`aapt2 dump resources` 可核对默认字符串资源；`apksigner verify --verbose --print-certs` 验证 Debug APK 签名。
 - 合成隔离：`activity_main.xml` 中 `PreviewView` 与提词界面是不同的视图分支。`MainActivity` 只给 CameraX `Preview` 接上 `PreviewView` 的表面；`VideoCapture<Recorder>` 从相机流编码并写入文件，不对 UI 或屏幕做采集。该分离已做源码和 APK 资源检查，最终画质与真机录制仍需核对。
 
 ### 待真机验证
 
-- 英文系统、小屏及横屏下操作一遍：编辑或粘贴中文稿，保存、结束进程后重开；测试 UTF-8 TXT、空稿、拒绝权限和从设置恢复授权。
+- 英文系统、360 × 640 dp 竖屏、横屏和较大系统字号下各操作一遍；确认不滑动页面也可触达快门与速度滑杆：编辑或粘贴中文稿，保存、结束进程后重开；测试 UTF-8 TXT、空稿、拒绝权限和从设置恢复授权。
 - 分别用前后摄、全屏和小窗录制。录制中手动拖动、实时调速、暂停与继续，检查停止按钮始终可达。
 - 在 Android 7–9 与 Android 10+ 各验证一次：相册出现 `Movies/TeleprompterCN` 的 MP4，声音与方向正确，逐帧或回放确认稿件和按钮未进入成片。另测退到后台时是否正常结束保存。
 

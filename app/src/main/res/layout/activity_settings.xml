@@ -10,86 +10,99 @@
         android:orientation="vertical"
         android:padding="16dp">
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:labelFor="@+id/fontSizeSeekBar"
-            android:text="@string/font_size_label"
-            android:textAppearance="?attr/textAppearanceSubtitle1" />
+        <LinearLayout
+            style="@style/Widget.Teleprompter.SettingsPanel">
 
-        <TextView
-            android:id="@+id/fontSizeValue"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
-        <SeekBar
-            android:id="@id/fontSizeSeekBar"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:max="60" />
-
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@color/primary">
             <TextView
-                android:id="@+id/fontPreview"
+                android:id="@+id/fontPreviewTitle"
+                style="@style/Widget.Teleprompter.SettingsLabel"
+                android:text="@string/prompt_preview_title" />
+
+            <FrameLayout
+                android:id="@+id/fontPreviewFrame"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="12dp"
-                android:text="@string/font_preview"
-                android:textColor="@android:color/white" />
-        </FrameLayout>
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_preview_pip"
+                android:backgroundTint="@color/settings_preview_background">
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:labelFor="@+id/defaultSpeedSeekBar"
-            android:text="@string/default_speed_label"
-            android:textAppearance="?attr/textAppearanceSubtitle1" />
+                <TextView
+                    android:id="@+id/fontPreview"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:lineSpacingMultiplier="1.24"
+                    android:padding="14dp"
+                    android:text="@string/font_preview"
+                    android:textColor="@color/on_dark" />
+            </FrameLayout>
 
-        <TextView
-            android:id="@+id/defaultSpeedValue"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            <TextView
+                style="@style/Widget.Teleprompter.SettingsLabel"
+                android:layout_marginTop="12dp"
+                android:labelFor="@+id/fontSizeSeekBar"
+                android:text="@string/font_size_label" />
 
-        <SeekBar
-            android:id="@id/defaultSpeedSeekBar"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:max="99" />
+            <TextView
+                android:id="@+id/fontSizeValue"
+                style="@style/Widget.Teleprompter.SettingsValue" />
 
-        <androidx.appcompat.widget.SwitchCompat
-            android:id="@+id/smallPreviewSwitch"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:minHeight="48dp"
-            android:text="@string/small_preview" />
+            <SeekBar
+                android:id="@id/fontSizeSeekBar"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:max="60" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/small_preview_summary" />
+            <TextView
+                style="@style/Widget.Teleprompter.SettingsLabel"
+                android:labelFor="@+id/opacitySeekBar"
+                android:text="@string/opacity_label" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:labelFor="@+id/opacitySeekBar"
-            android:text="@string/opacity_label"
-            android:textAppearance="?attr/textAppearanceSubtitle1" />
+            <TextView
+                android:id="@+id/opacityValue"
+                style="@style/Widget.Teleprompter.SettingsValue" />
 
-        <TextView
-            android:id="@+id/opacityValue"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            <SeekBar
+                android:id="@id/opacitySeekBar"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:max="100" />
+        </LinearLayout>
 
-        <SeekBar
-            android:id="@id/opacitySeekBar"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:max="100" />
+        <LinearLayout
+            style="@style/Widget.Teleprompter.SettingsPanel"
+            android:layout_marginTop="12dp">
+
+            <TextView
+                style="@style/Widget.Teleprompter.SettingsLabel"
+                android:labelFor="@+id/defaultSpeedSeekBar"
+                android:text="@string/default_speed_label" />
+
+            <TextView
+                android:id="@+id/defaultSpeedValue"
+                style="@style/Widget.Teleprompter.SettingsValue" />
+
+            <SeekBar
+                android:id="@id/defaultSpeedSeekBar"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:max="99" />
+        </LinearLayout>
+
+        <LinearLayout
+            style="@style/Widget.Teleprompter.SettingsPanel"
+            android:layout_marginTop="12dp">
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/smallPreviewSwitch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/small_preview"
+                android:textAppearance="?attr/textAppearanceSubtitle1" />
+
+            <TextView
+                style="@style/Widget.Teleprompter.SettingsValue"
+                android:text="@string/small_preview_summary" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

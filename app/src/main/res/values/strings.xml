@@ -5,7 +5,7 @@
     <string name="navigate_back">返回</string>
     <string name="edit_draft">编辑稿件</string>
     <string name="import_txt">导入 TXT</string>
-    <string name="empty_draft">还没有稿件。点「编辑稿件」写入或粘贴，或导入 UTF-8 TXT。</string>
+    <string name="empty_draft">还没有稿件。点顶部编辑或导入 TXT。</string>
     <string name="draft_hint">在这里输入稿件。长稿可以滚动编辑。</string>
     <string name="draft_paste">粘贴</string>
     <string name="draft_no_clip">剪贴板里没有文本。</string>
@@ -65,4 +65,19 @@
     <string name="recording_error_code">录制出错（%1$d），请检查相机和剩余空间。</string>
     <string name="recording_indicator">正在录制</string>
     <string name="recording_path" translatable="false">Movies/TeleprompterCN</string>
+    <string name="capture_title">提词拍摄</string>
+    <string name="prompt_card_title">提词稿</string>
+    <string name="camera_front">前置镜头</string>
+    <string name="camera_back">后置镜头</string>
+    <string name="camera_off">相机未开启</string>
+    <string name="camera_mic_off">麦克风未授权</string>
+    <string name="camera_storage_off">存储未授权</string>
+    <string name="camera_loading_short">相机启动中</string>
+    <string name="camera_unavailable_short">相机不可用</string>
+    <string name="play_short">播放</string>
+    <string name="pause_short">暂停</string>
+    <string name="resume_short">继续</string>
+    <string name="reset_short">回顶部</string>
+    <string name="recording_time" translatable="false">%1$02d:%2$02d</string>
+    <string name="prompt_preview_title">提词预览</string>
 </resources>
