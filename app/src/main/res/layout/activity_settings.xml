@@ -2,127 +2,94 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/white">
+    android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="24dp">
+        android:padding="16dp">
 
-        <!-- ── Font Size ───────────────────────────────── -->
         <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/pref_font_size"
-            android:textSize="12sp"
-            android:textColor="@color/settings_label"
-            android:textAllCaps="true"
-            android:letterSpacing="0.08"
-            android:layout_marginBottom="12dp" />
-
-        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_marginBottom="8dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="A"
-                android:textSize="14sp"
-                android:textColor="@color/settings_label"
-                android:layout_marginEnd="10dp" />
-
-            <SeekBar
-                android:id="@+id/fontSizeSeekBar"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:max="48" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="A"
-                android:textSize="30sp"
-                android:textColor="@color/settings_label"
-                android:layout_marginStart="10dp" />
-
-        </LinearLayout>
+            android:labelFor="@+id/fontSizeSeekBar"
+            android:text="@string/font_size_label"
+            android:textAppearance="?attr/textAppearanceSubtitle1" />
 
         <TextView
-            android:id="@+id/fontSizeValueLabel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textSize="13sp"
-            android:textColor="@color/settings_label"
-            android:layout_marginBottom="12dp" />
-
-        <TextView
-            android:id="@+id/fontSizePreview"
+            android:id="@+id/fontSizeValue"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/font_preview_text"
-            android:textColor="@color/black"
-            android:padding="16dp"
-            android:background="@color/settings_preview_bg"
-            android:layout_marginBottom="36dp" />
-
-        <!-- ── Default Scroll Speed ────────────────────── -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/pref_default_speed"
-            android:textSize="12sp"
-            android:textColor="@color/settings_label"
-            android:textAllCaps="true"
-            android:letterSpacing="0.08"
-            android:layout_marginBottom="12dp" />
+            android:layout_height="wrap_content" />
 
         <SeekBar
-            android:id="@+id/defaultSpeedSeekBar"
+            android:id="@id/fontSizeSeekBar"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:max="60" />
+
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:max="100"
-            android:layout_marginBottom="6dp" />
+            android:background="@color/primary">
+            <TextView
+                android:id="@+id/fontPreview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:padding="12dp"
+                android:text="@string/font_preview"
+                android:textColor="@android:color/white" />
+        </FrameLayout>
 
-        <LinearLayout
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            android:layout_marginTop="16dp"
+            android:labelFor="@+id/defaultSpeedSeekBar"
+            android:text="@string/default_speed_label"
+            android:textAppearance="?attr/textAppearanceSubtitle1" />
 
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/speed_slow"
-                android:textSize="12sp"
-                android:textColor="@color/settings_label" />
+        <TextView
+            android:id="@+id/defaultSpeedValue"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
 
-            <TextView
-                android:id="@+id/speedValueLabel"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:textSize="12sp"
-                android:textColor="@color/primary" />
+        <SeekBar
+            android:id="@id/defaultSpeedSeekBar"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:max="99" />
 
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/speed_fast"
-                android:textSize="12sp"
-                android:textColor="@color/settings_label"
-                android:gravity="end" />
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/smallPreviewSwitch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:minHeight="48dp"
+            android:text="@string/small_preview" />
 
-        </LinearLayout>
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/small_preview_summary" />
 
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:labelFor="@+id/opacitySeekBar"
+            android:text="@string/opacity_label"
+            android:textAppearance="?attr/textAppearanceSubtitle1" />
+
+        <TextView
+            android:id="@+id/opacityValue"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <SeekBar
+            android:id="@id/opacitySeekBar"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:max="100" />
     </LinearLayout>
-
 </ScrollView>
-

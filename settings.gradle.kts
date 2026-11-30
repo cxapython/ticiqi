@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "wltb-teleprompter"
+rootProject.name = "wltb-teleprompter-cn"
 include(":app")

@@ -1,3 +1,5 @@
+> This fork builds **中文提词相机** (`com.wltechblog.teleprompter.cn`). See [README_CN.md](README_CN.md) for its features, build, and source attribution. The original upstream README follows.
+
 # WLTechBlog Teleprompter
 
 An Android teleprompter app for reading scripts and presentations. Load a `.txt` file, set your pace, and record yourself presenting — all from one screen.

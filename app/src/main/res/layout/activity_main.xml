@@ -2,123 +2,205 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:keepScreenOn="true">
+
+    <!-- The preview is the only view receiving a CameraX surface. -->
+    <androidx.camera.view.PreviewView
+        android:id="@+id/cameraPreview"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/camera_preview"
+        android:visibility="invisible"
+        app:implementationMode="compatible"
+        app:scaleType="fillCenter" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:background="@color/white">
+        android:orientation="vertical">
 
-        <ScrollView
-            android:id="@+id/scrollView"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1">
-
-            <TextView
-                android:id="@+id/scriptTextView"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:padding="24dp"
-                android:text="@string/no_file_loaded"
-                android:textSize="24sp"
-                android:textColor="@color/black"
-                android:gravity="center_vertical"
-                android:lineSpacingExtra="8dp" />
-
-        </ScrollView>
-
-        <!-- Controls panel — hidden as a unit during playback -->
         <LinearLayout
-            android:id="@+id/controlsPanel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:baselineAligned="false"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/editButton"
+                style="@style/Widget.Teleprompter.CameraButton"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginEnd="6dp"
+                android:text="@string/edit_draft" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/importButton"
+                style="@style/Widget.Teleprompter.CameraButton"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginEnd="6dp"
+                android:text="@string/import_txt" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/settingsButton"
+                style="@style/Widget.Teleprompter.CameraButton"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:text="@string/settings" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/body"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:baselineAligned="false"
             android:orientation="vertical">
 
             <LinearLayout
+                android:id="@+id/promptStage"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
-                android:paddingTop="8dp"
-                android:gravity="center">
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:padding="8dp">
 
-                <Button
-                    android:id="@+id/loadButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/load_file"
-                    android:layout_marginEnd="8dp" />
+                <com.wltechblog.teleprompter.PromptScrollView
+                    android:id="@+id/promptScroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="2"
+                    android:background="#B3000000"
+                    android:fadeScrollbars="false"
+                    android:saveEnabled="false">
 
-                <Button
-                    android:id="@+id/playPauseButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/play"
-                    android:enabled="false"
-                    android:layout_marginEnd="8dp" />
+                    <TextView
+                        android:id="@+id/scriptText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="start"
+                        android:lineSpacingMultiplier="1.22"
+                        android:padding="12dp"
+                        android:shadowColor="@android:color/black"
+                        android:shadowDy="1"
+                        android:shadowRadius="2"
+                        android:text="@string/empty_draft"
+                        android:textColor="@android:color/white"
+                        android:textSize="24sp" />
+                </com.wltechblog.teleprompter.PromptScrollView>
 
-                <Button
-                    android:id="@+id/resetButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/reset"
-                    android:enabled="false" />
-
+                <Space
+                    android:id="@+id/cameraSpace"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
             </LinearLayout>
 
+            <!-- Stop is outside the scrollable settings/status area, and is never auto-hidden. -->
             <LinearLayout
+                android:id="@+id/controls"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
-                android:paddingTop="4dp"
-                android:paddingBottom="4dp"
-                android:gravity="center">
+                android:background="@color/controls_background"
+                android:orientation="vertical"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp">
 
-                <Button
-                    android:id="@+id/recordButton"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/record"
-                    android:layout_marginEnd="8dp"
-                    android:enabled="false" />
+                    android:baselineAligned="false">
 
-                <Button
-                    android:id="@+id/switchCameraButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/switch_camera"
-                    android:enabled="false" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/recordButton"
+                        style="@style/Widget.Teleprompter.CameraButton"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:text="@string/enable_camera" />
 
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/switchCameraButton"
+                        style="@style/Widget.Teleprompter.CameraButton"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:text="@string/switch_camera" />
+                </LinearLayout>
+
+                <ScrollView
+                    android:id="@+id/promptControlsScroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/cameraStatus"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:accessibilityLiveRegion="polite"
+                            android:textColor="@android:color/white"
+                            android:visibility="gone" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:baselineAligned="false">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/playPauseButton"
+                                style="@style/Widget.Teleprompter.CameraButton"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:text="@string/play" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/resetButton"
+                                style="@style/Widget.Teleprompter.CameraButton"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:text="@string/reset" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:paddingStart="4dp"
+                            android:paddingEnd="4dp">
+
+                            <TextView
+                                android:id="@+id/speedValue"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:importantForAccessibility="no"
+                                android:textColor="@android:color/white" />
+
+                            <SeekBar
+                                android:id="@+id/scrollSpeed"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_weight="1"
+                                android:contentDescription="@string/speed_description"
+                                android:max="99"
+                                android:progress="29" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </ScrollView>
             </LinearLayout>
-
-            <SeekBar
-                android:id="@+id/scrollSpeedSeekBar"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:max="100"
-                android:progress="50"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
-                android:paddingBottom="16dp" />
-
         </LinearLayout>
-
     </LinearLayout>
-
-    <!-- Picture-in-picture camera preview, top-right corner -->
-    <androidx.camera.view.PreviewView
-        android:id="@+id/cameraPreview"
-        android:layout_width="120dp"
-        android:layout_height="160dp"
-        android:layout_gravity="top|end"
-        android:layout_margin="8dp"
-        android:visibility="gone"
-        android:elevation="4dp"
-        app:scaleType="fillCenter" />
-
 </FrameLayout>

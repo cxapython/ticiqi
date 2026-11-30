@@ -1,13 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
-    <color name="primary">#FF6200EE</color>
-    <color name="primary_dark">#FF3700B3</color>
-    <color name="accent">#FF03DAC5</color>
-    <color name="gray">#FF9E9E9E</color>
-    <color name="recording_red">#FFD32F2F</color>
-    <color name="camera_overlay_bg">#80000000</color>
-    <color name="ic_launcher_background">#FFFFFFFF</color>
-    <color name="settings_preview_bg">#FFF0F0F0</color>
-    <color name="settings_label">#FF757575</color>
+    <color name="primary">#294156</color>
+    <color name="ic_launcher_background">#172635</color>
+    <color name="primary_dark">#172635</color>
+    <color name="accent">#6FCCE7</color>
+    <color name="camera_background">#101820</color>
+    <color name="controls_background">#F0182634</color>
+    <color name="recording_red">#A51E32</color>
 </resources>

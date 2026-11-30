@@ -13,26 +13,52 @@
 package com.wltechblog.teleprompter
 
 import android.content.Context
+import android.graphics.Color
 import android.os.Bundle
 import android.widget.SeekBar
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
 import com.wltechblog.teleprompter.databinding.ActivitySettingsBinding
 
 class SettingsActivity : AppCompatActivity() {
-
     private lateinit var binding: ActivitySettingsBinding
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        supportActionBar?.apply {
+            setDisplayHomeAsUpEnabled(true)
+            setHomeActionContentDescription(R.string.navigate_back)
+        }
 
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        supportActionBar?.title = getString(R.string.settings)
-
-        loadPreferences()
-        setupFontSizeSeekBar()
-        setupSpeedSeekBar()
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        binding.fontSizeSeekBar.bind(prefs.getInt(KEY_FONT_SIZE, DEFAULT_FONT_SIZE) - MIN_FONT_SIZE_SP) { value, user ->
+            val size = value + MIN_FONT_SIZE_SP
+            val label = getString(R.string.font_size_value, size)
+            binding.fontSizeValue.text = label
+            ViewCompat.setStateDescription(binding.fontSizeSeekBar, label)
+            binding.fontPreview.textSize = size.toFloat()
+            if (user) prefs.edit().putInt(KEY_FONT_SIZE, size).apply()
+        }
+        binding.defaultSpeedSeekBar.bind(prefs.getInt(KEY_DEFAULT_SPEED, DEFAULT_SPEED) - 1) { value, user ->
+            val speed = value + 1
+            val label = getString(R.string.speed_value, speed)
+            binding.defaultSpeedValue.text = label
+            ViewCompat.setStateDescription(binding.defaultSpeedSeekBar, label)
+            if (user) prefs.edit().putInt(KEY_DEFAULT_SPEED, speed).apply()
+        }
+        binding.opacitySeekBar.bind(prefs.getInt(KEY_OPACITY, DEFAULT_OPACITY)) { value, user ->
+            val label = getString(R.string.percentage, value)
+            binding.opacityValue.text = label
+            ViewCompat.setStateDescription(binding.opacitySeekBar, label)
+            binding.fontPreview.setBackgroundColor(promptTint(value))
+            if (user) prefs.edit().putInt(KEY_OPACITY, value).apply()
+        }
+        binding.smallPreviewSwitch.isChecked = prefs.getBoolean(KEY_SMALL_PREVIEW, false)
+        binding.smallPreviewSwitch.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean(KEY_SMALL_PREVIEW, checked).apply()
+        }
     }
 
     override fun onSupportNavigateUp(): Boolean {
@@ -40,83 +66,27 @@ class SettingsActivity : AppCompatActivity() {
         return true
     }
 
-    // ── Prefs ────────────────────────────────────────────────────────────────
-
-    private fun loadPreferences() {
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val fontSize = prefs.getInt(KEY_FONT_SIZE, DEFAULT_FONT_SIZE)
-        val speed    = prefs.getInt(KEY_DEFAULT_SPEED, DEFAULT_SPEED)
-
-        binding.fontSizeSeekBar.progress = fontSize - MIN_FONT_SIZE_SP
-        applyFontSize(fontSize)
-
-        binding.defaultSpeedSeekBar.progress = speed
-        updateSpeedLabel(speed)
-    }
-
-    private fun save(fontSize: Int, speed: Int) {
-        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-            .putInt(KEY_FONT_SIZE, fontSize)
-            .putInt(KEY_DEFAULT_SPEED, speed)
-            .apply()
-    }
-
-    // ── Font size seekbar ─────────────────────────────────────────────────────
-
-    private fun setupFontSizeSeekBar() {
-        binding.fontSizeSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                applyFontSize(progress + MIN_FONT_SIZE_SP)
-            }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                commitAll()
-            }
-        })
-    }
-
-    private fun applyFontSize(fontSizeSp: Int) {
-        binding.fontSizeValueLabel.text = getString(R.string.font_size_value, fontSizeSp)
-        binding.fontSizePreview.textSize = fontSizeSp.toFloat()
-    }
-
-    // ── Speed seekbar ─────────────────────────────────────────────────────────
-
-    private fun setupSpeedSeekBar() {
-        binding.defaultSpeedSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                updateSpeedLabel(progress)
-            }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                commitAll()
-            }
-        })
-    }
-
-    private fun updateSpeedLabel(speed: Int) {
-        binding.speedValueLabel.text = speed.toString()
-    }
-
-    // ── Helpers ───────────────────────────────────────────────────────────────
-
-    private fun currentFontSize() =
-        binding.fontSizeSeekBar.progress + MIN_FONT_SIZE_SP
-
-    private fun currentSpeed() =
-        binding.defaultSpeedSeekBar.progress
-
-    private fun commitAll() = save(currentFontSize(), currentSpeed())
-
-    // ── Constants ─────────────────────────────────────────────────────────────
-
     companion object {
-        const val PREFS_NAME        = "teleprompter_prefs"
-        const val KEY_FONT_SIZE     = "font_size"
+        const val PREFS_NAME = "teleprompter_prefs"
+        const val KEY_FONT_SIZE = "font_size"
         const val KEY_DEFAULT_SPEED = "default_speed"
+        const val KEY_SMALL_PREVIEW = "small_preview"
+        const val KEY_OPACITY = "prompt_opacity"
         const val DEFAULT_FONT_SIZE = 24
-        const val DEFAULT_SPEED     = 30
-        const val MIN_FONT_SIZE_SP  = 12
+        const val DEFAULT_SPEED = 30
+        const val MIN_FONT_SIZE_SP = 12
+        const val DEFAULT_OPACITY = 70
     }
 }
 
+internal fun promptTint(opacity: Int): Int = Color.argb(opacity.coerceIn(0, 100) * 255 / 100, 0, 0, 0)
+
+internal fun SeekBar.bind(initial: Int, change: (Int, Boolean) -> Unit) {
+    progress = initial.coerceIn(0, max)
+    change(progress, false)
+    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+        override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) = change(progress, fromUser)
+        override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+        override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+    })
+}
