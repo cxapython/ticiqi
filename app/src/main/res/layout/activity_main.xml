@@ -89,8 +89,14 @@
             <androidx.appcompat.widget.AppCompatImageButton
                 android:id="@+id/importButton"
                 style="@style/Widget.Teleprompter.IconAction"
-                android:contentDescription="@string/import_txt"
+                android:contentDescription="@string/import_script"
                 app:srcCompat="@drawable/ic_import_text" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/beautyButton"
+                style="@style/Widget.Teleprompter.IconAction"
+                android:contentDescription="@string/beauty_title"
+                app:srcCompat="@drawable/ic_capture_beauty" />
 
             <androidx.appcompat.widget.AppCompatImageButton
                 android:id="@+id/switchCameraButton"
@@ -320,4 +326,29 @@
         android:scaleType="fitCenter"
         android:visibility="gone"
         app:srcCompat="@drawable/ic_floating_resize" />
+    <LinearLayout
+        android:id="@+id/beautyEditor"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:baselineAligned="false"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:id="@+id/beautyPreviewSpace"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <com.wltechblog.teleprompter.BeautyFaceOutlineView
+                android:id="@+id/beautyFaceOutline"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
+
+        <include
+            android:id="@+id/beautyControls"
+            layout="@layout/dialog_video_beauty" />
+    </LinearLayout>
 </FrameLayout>

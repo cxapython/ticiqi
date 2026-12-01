@@ -1,0 +1,8 @@
+# 独立中文版交付（Codex）
+用户授权：单独新项目，用 wltb 为基础，做中文界面，将 CueCam 实用功能合并进来，单独打包 APK。当前目录已经是独立 clone，wltb v1.1.0 f05e56f，工作分支 teleprompter-cn；只改这里，不 push、不发布、不装个人设备、不修改其他项目或全局设置。首先创建 PROGRESS.md （带时间戳分步骤边做边写），完成后写 README_CN.md 和简短报告。产品名「中文提词相机」，新 applicationId `com.wltechblog.teleprompter.cn`，可与原版并装；保留 namespace 可减少改动，不冒用原 APK。
+
+优先级：
+1. 完整简体中文界面（默认简中，让英文系统也能使用），含录制/导入/暂停/重置/设置/错误/权限提示和无障碍描述；将硬编码 UI 文字改资源。原有 UTF-8 TXT 导入、设置、前后摄、录音录像、本地保存 MP4 必须保留。新作品使用 `Movies/TeleprompterCN`，无网络权限、无登录。
+2. 参考 CueCam（只读 `/Users/chennan/AndroidStudioProjects/teleprompter-lab/research/CueCam` 当前 3ca80417ac937bcdfbb4d475dca441d7edcf9e63，Apache-2.0，旧 tag v1.3.0 不用）。加入粘贴/直接编辑中文稿、自动保存或明确保存后下次恢复本地草稿。加入内置相机下的全屏预览+上方半透明稿件（可在设置切回原小窗样式），不做系统级悬浮窗、不加悬浮权限；可考虑容易维护的透明度调节和倒计时（如会阻碍核心则省略倒计时）。前置默认，滚动中/录制中能实时调速、暂停/继续、手动拖动，滚动层与 CameraX MP4 编码严格分离。适配大小屏、权限拒绝和草稿为空。默认不改动录制核心架构；注意原本自动隐藏控件的停止录制可达性。不要过度构建。
+3. 优先独立实现功能，保留 wltb 原 GPL-3.0-or-later 和署名，附上 GPL 完整文书和来源/复现说明；如搬 Apache-2.0 源码，核对提交/NOTICE、保留其版权和许可证，合并产物采用 GPLv3 兼容条款；不要从旧 APK 取代码。给分发 APK 提供对应源码（父进程可用 git archive 打包，不上传）。
+4. 构建 `gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` 或等价，优先本机现有 JDK/SDK/缓存，SDK 为 `$HOME/Library/Android/sdk`，系统 gradle 8.14.4。依赖未缓存尝试按需获取，别装大工具/SDK，磁盘约 5.9 GiB。沙盒如阻止写 Gradle 缓存，请尝试 `GRADLE_USER_HOME` 在本项目并只写本项目，或写明阻碍供父进程构建；不要拷贝整个大缓存，当前 sandbox 可能允许 `~/.gradle`。至少对可抽离逻辑做有效回归测试（中文草稿或滚速），最终验证 APK 包名、签名、资源和合成隔离。上一任务模拟器起不来，当前 ADB 无设备，不要声称真机实测，也不要尝试改模拟器全局环境。输出 apk 和源码路径、测试及待真机验证项，勿上传。可在独立分支提交改动便于父进程打源码归档，仅暂存项目明确文件，不提交 local.properties、gradle 缓存、构建产物或日志。

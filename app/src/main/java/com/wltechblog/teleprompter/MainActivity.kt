@@ -27,6 +27,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
@@ -34,12 +35,14 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.TooltipCompat
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCaseGroup
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.FileOutputOptions
@@ -50,11 +53,13 @@ import androidx.camera.video.Recorder
 import androidx.camera.video.Recording
 import androidx.camera.video.VideoCapture
 import androidx.camera.video.VideoRecordEvent
+import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.wltechblog.teleprompter.databinding.ActivityMainBinding
 import java.io.File
 import java.io.IOException
@@ -66,6 +71,7 @@ import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
+    private lateinit var beautyPanel: BeautyPanel
     private lateinit var draft: LocalDraft
     private val importExecutor = Executors.newSingleThreadExecutor()
     private var importing = false
@@ -95,6 +101,15 @@ class MainActivity : AppCompatActivity() {
     private var cameraProvider: ProcessCameraProvider? = null
     private var cameraLoading = false
     private var videoCapture: VideoCapture<Recorder>? = null
+    private val beautyPrefs by lazy { getSharedPreferences("video_beauty", MODE_PRIVATE) }
+    private var beauty = BeautySettings()
+    private var beautyProcessor: VideoBeautyProcessor? = null
+    private var beautyFailedWhileRecording = false
+    private var beautyReady = false
+    private var beautyEditing = false
+    private val beautyBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = closeBeautyOptions(apply = false)
+    }
     private var lensFacing = CameraSelector.LENS_FACING_FRONT
     private var hasBothLenses = false
     private var activeRecording: Recording? = null
@@ -135,7 +150,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val filePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    private val filePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(::importScript)
     }
 
@@ -148,12 +163,15 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(binding.root)
-        ViewCompat.setOnApplyWindowInsetsListener(binding.safeContent) { view, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
             val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            binding.safeContent.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            binding.beautyEditor.setPadding(safe.left, safe.top, safe.right, safe.bottom)
             insets
         }
-        ViewCompat.requestApplyInsets(binding.safeContent)
+        ViewCompat.requestApplyInsets(binding.root)
+        binding.beautyFaceOutline.preview = binding.cameraPreview
+        onBackPressedDispatcher.addCallback(this, beautyBack)
         draft = LocalDraft(filesDir)
         floatingPrompt = FloatingPrompt(binding, floatingPrefs)
         previewWidthDp = floatingPrefs.getFloat("camera_width_dp", 0f)
@@ -165,6 +183,15 @@ class MainActivity : AppCompatActivity() {
         speed = savedInstanceState?.getInt(STATE_SPEED, speed) ?: speed
         appliedDefaultSpeed = savedInstanceState?.getInt(STATE_DEFAULT_SPEED)?.takeIf { it > 0 }
         scrollStarted = savedInstanceState?.getBoolean(STATE_SCROLL_STARTED) ?: false
+        fun savedStrength(key: String, default: Int = VideoBeauty.OFF) =
+            beautyPrefs.getInt(key, default).coerceIn(VideoBeauty.OFF, VideoBeauty.MAX)
+        val savedSkin = savedStrength(KEY_VIDEO_BEAUTY)
+        beauty = BeautySettings(
+            skin = savedSkin, slim = savedStrength(KEY_SLIM), eyes = savedStrength(KEY_EYES),
+            forehead = savedStrength(KEY_FOREHEAD), brighten = savedStrength(KEY_BRIGHTEN, savedSkin),
+            nose = savedStrength(KEY_NOSE), jaw = savedStrength(KEY_JAW),
+            chin = beautyPrefs.getInt(KEY_CHIN, 0).coerceIn(-VideoBeauty.MAX, VideoBeauty.MAX)
+        )
         setupControls()
         adaptLayout(resources.configuration)
         restoreDraft(reset = false)
@@ -211,6 +238,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         importExecutor.shutdown()
+        beautyProcessor?.close()
+        beautyProcessor = null
         super.onDestroy()
     }
 
@@ -222,9 +251,28 @@ class MainActivity : AppCompatActivity() {
         settingsButton.setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
         recordButton.setOnClickListener { onRecordButtonPressed() }
         switchCameraButton.setOnClickListener { switchCamera() }
+        beautyButton.setOnClickListener { showBeautyOptions() }
+        beautyPanel = BeautyPanel(beautyControls, ::previewBeautySettings)
+        with(beautyControls) {
+            beautyTabs.addOnButtonCheckedListener { _, id, checked ->
+                if (checked) {
+                    val skinTab = id == R.id.beautySkinTab
+                    beautySkinControls.isVisible = skinTab
+                    beautyShapeControls.isVisible = !skinTab
+                    beautyControlScroll.scrollTo(0, 0)
+                }
+            }
+            beautyNatural.setOnClickListener {
+                beautyPanel.display(BeautySettings.Natural)
+                previewBeautySettings()
+                beautyNatural.announceForAccessibility(getString(R.string.beauty_natural_preview))
+            }
+        }
+        beautyControls.beautyCancel.setOnClickListener { closeBeautyOptions(apply = false) }
+        beautyControls.beautyConfirm.setOnClickListener { closeBeautyOptions(apply = true) }
         playPauseButton.setOnClickListener { if (playing) pauseScroll() else startScroll() }
         resetButton.setOnClickListener { resetScroll() }
-        listOf(editButton, importButton, switchCameraButton, settingsButton).forEach {
+        listOf(editButton, importButton, beautyButton, switchCameraButton, settingsButton).forEach {
             TooltipCompat.setTooltipText(it, it.contentDescription)
         }
         scrollSpeed.isSaveEnabled = false
@@ -280,6 +328,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun updatePreviewLayout() = with(binding) {
         val ready = videoCapture != null && granted(Manifest.permission.CAMERA)
+        if (beautyEditing) {
+            layoutBeautyPreview(ready)
+            return@with
+        }
         val pip = ready && smallPreview
         floatingPrompt.layout(smallPreview)
         captureTopShade.isVisible = !smallPreview
@@ -300,6 +352,43 @@ class MainActivity : AppCompatActivity() {
         }
         cameraPreview.isVisible = ready && (!pip || pipPlaced)
         cameraResizeHandle.isVisible = pipPlaced
+    }
+
+    private fun layoutBeautyPreview(ready: Boolean) = with(binding) {
+        captureTopShade.isVisible = false
+        captureBottomShade.isVisible = false
+        cameraPlaceholder.isVisible = false
+        cameraResizeHandle.isVisible = false
+        previewGeometry = null
+        cameraPreview.translationX = 0f
+        cameraPreview.translationY = 0f
+        cameraPreview.translationZ = 0f
+        if (cameraPreview.clipToOutline) {
+            cameraPreview.clipToOutline = false
+            cameraPreview.background = null
+        }
+        cameraPreview.contentDescription = getString(R.string.camera_preview)
+        val sideBySide = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val orientation = if (sideBySide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        val usableWidth = (root.width - beautyEditor.paddingLeft - beautyEditor.paddingRight).coerceAtLeast(0)
+        val usableHeight = (root.height - beautyEditor.paddingTop - beautyEditor.paddingBottom).coerceAtLeast(0)
+        val paneWidth = if (sideBySide) minOf((usableWidth * 0.46f).roundToInt(), dp(400)) else -1
+        val paneHeight = if (sideBySide) -1 else minOf((usableHeight * 0.54f).roundToInt(), dp(336))
+        val pane = beautyControls.root.layoutParams
+        if (pane.width != paneWidth || pane.height != paneHeight || beautyEditor.orientation != orientation) {
+            beautyEditor.orientation = orientation
+            beautyPreviewSpace.layoutParams = if (sideBySide) LinearLayout.LayoutParams(0, -1, 1f)
+                else LinearLayout.LayoutParams(-1, 0, 1f)
+            beautyControls.root.layoutParams = LinearLayout.LayoutParams(paneWidth, paneHeight)
+        }
+        val space = beautyPreviewSpace
+        if (space.isLaidOut && space.width > 0 && space.height > 0) {
+            val end = if (beautyEditor.layoutDirection == View.LAYOUT_DIRECTION_RTL) space.left else root.width - space.right
+            placePreview(space.width, space.height, space.top, end)
+            cameraPreview.isVisible = ready
+        } else {
+            cameraPreview.isVisible = false
+        }
     }
 
     /** The preview floats only in the reading area. Controls always retain their full width. */
@@ -461,7 +550,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun launchPicker() {
         try {
-            filePicker.launch("text/plain")
+            filePicker.launch(ScriptDocument.pickerMimeTypes)
         } catch (error: ActivityNotFoundException) {
             logAndToast(error, R.string.file_picker_missing)
         }
@@ -478,8 +567,12 @@ class MainActivity : AppCompatActivity() {
             var imported: String? = null
             var limitExceeded = false
             val message = try {
-                val text = contentResolver.openInputStream(uri)?.use { ScriptText.read(it, stripBom = true) }
-                    ?: throw IOException("No document stream")
+                val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { if (it.moveToFirst() && it.columnCount > 0) it.getString(0) else null }
+                    ?: uri.lastPathSegment
+                val mime = contentResolver.getType(uri)
+                val stream = contentResolver.openInputStream(uri) ?: throw IOException("No document stream")
+                val text = stream.use { ScriptDocument.read(this, it, name, mime) }
                 if (text.isBlank()) {
                     R.string.import_empty
                 } else {
@@ -495,6 +588,16 @@ class MainActivity : AppCompatActivity() {
             } catch (_: ScriptText.TooLarge) {
                 limitExceeded = true
                 R.string.draft_too_large
+            } catch (_: ScriptDocument.Unsupported) {
+                R.string.import_unsupported
+            } catch (_: ScriptDocument.SourceTooLarge) {
+                R.string.import_file_too_large
+            } catch (_: ScriptDocument.TooManyPages) {
+                R.string.import_pdf_too_many_pages
+            } catch (_: ScriptDocument.PdfWithoutText) {
+                R.string.import_pdf_no_text
+            } catch (_: ScriptDocument.ProtectedDocument) {
+                R.string.import_protected
             } catch (error: Exception) {
                 Log.w(TAG, "Document import failed", error)
                 R.string.import_error
@@ -510,6 +613,8 @@ class MainActivity : AppCompatActivity() {
                 updateCameraControls()
                 if (limitExceeded) {
                     toast(getString(message, ScriptText.MAX_KIB))
+                } else if (message == R.string.import_pdf_too_many_pages) {
+                    toast(getString(message, ScriptDocument.MAX_PDF_PAGES))
                 } else {
                     toast(message)
                 }
@@ -583,11 +688,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun onRecordButtonPressed() {
+        if (beautyEditing) return
         val missing = missingPermissions()
         when {
             activeRecording != null -> stopRecording()
             missing.isNotEmpty() -> permissionRequest.launch(missing.toTypedArray())
             videoCapture == null -> startCamera()
+            beautyProcessor != null && !beautyReady -> Unit
             else -> startRecording()
         }
     }
@@ -616,10 +723,18 @@ class MainActivity : AppCompatActivity() {
         }, ContextCompat.getMainExecutor(this))
     }
 
-    private fun bindCameraUseCases(provider: ProcessCameraProvider) {
+    private fun bindCameraUseCases(provider: ProcessCameraProvider, allowBeauty: Boolean = true) {
+        val previousProcessor = beautyProcessor
+        beautyProcessor = null
+        beautyReady = false
         videoCapture = null
         hasBothLenses = false
         try {
+            try {
+                provider.unbindAll()
+            } finally {
+                previousProcessor?.close()
+            }
             val front = provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)
             val back = provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
             if (front || back) {
@@ -630,7 +745,7 @@ class MainActivity : AppCompatActivity() {
                     lensFacing = CameraSelector.LENS_FACING_BACK
                     CameraSelector.DEFAULT_BACK_CAMERA
                 }
-                // Only this preview surface and CameraX's Recorder are bound; the prompt is UI only.
+                // The prompt and controls are always UI only; the effect receives camera frames.
                 val preview = Preview.Builder().build().also {
                     it.setSurfaceProvider(binding.cameraPreview.surfaceProvider)
                 }
@@ -638,17 +753,142 @@ class MainActivity : AppCompatActivity() {
                     .setQualitySelector(QualitySelector.from(Quality.HD, FallbackStrategy.lowerQualityOrHigherThan(Quality.HD)))
                     .build()
                 val capture = VideoCapture.withOutput(recorder)
-                provider.unbindAll()
-                provider.bindToLifecycle(this, selector, preview, capture)
+                if (!allowBeauty || (!beauty.enabled && !beautyEditing)) {
+                    provider.bindToLifecycle(this, selector, preview, capture)
+                } else {
+                    val processor = VideoBeautyProcessor(this, beauty, ::onBeautyReady, ::onBeautyError,
+                        ::onTrackingError, ::onBeautyFaceStatus, ::onBeautyFaceOutline)
+                    beautyProcessor = processor
+                    if (beautyEditing) previewBeautySettings()
+                    val group = UseCaseGroup.Builder()
+                        .addUseCase(preview)
+                        .addUseCase(capture)
+                        .addEffect(processor.effect)
+                        .build()
+                    provider.bindToLifecycle(this, selector, group)
+                }
                 videoCapture = capture
                 hasBothLenses = front && back
             }
         } catch (error: Exception) {
             Log.w(TAG, "Camera binding failed", error)
+            if (allowBeauty && (beauty.enabled || beautyEditing)) {
+                if (beautyEditing) setBeautyEditorVisible(false)
+                bindCameraUseCases(provider, allowBeauty = false)
+                toast(R.string.beauty_unavailable)
+                return
+            }
             provider.unbindAll()
         }
         updatePreviewLayout()
         updateCameraControls()
+    }
+
+    private fun showBeautyOptions() = with(binding.beautyControls) {
+        if (beautyEditing || activeRecording != null || cameraLoading || importing || videoCapture == null) return@with
+        pauseScroll()
+        beautyOutline.setOnCheckedChangeListener(null)
+        beautyOutline.isChecked = beautyPrefs.getBoolean(KEY_SHOW_OUTLINE, true)
+        val skinTab = beautyTabs.checkedButtonId == R.id.beautySkinTab
+        beautySkinControls.isVisible = skinTab
+        beautyShapeControls.isVisible = !skinTab
+        beautyControlScroll.scrollTo(0, 0)
+        beautyPanel.display(beauty)
+        beautyOutline.setOnCheckedChangeListener { _, checked ->
+            if (!checked) binding.beautyFaceOutline.setContour(null)
+            previewBeautySettings()
+        }
+        showBeautyFaceStatus(VideoBeautyProcessor.FaceStatus.SEARCHING)
+        setBeautyEditorVisible(true)
+        if (beautyProcessor == null) cameraProvider?.let { bindCameraUseCases(it) }
+        else previewBeautySettings()
+    }
+
+    private fun previewBeautySettings() {
+        if (!beautyEditing) return
+        beautyProcessor?.updateSettings(beautyPanel.selection(), editing = true,
+            showOutline = binding.beautyControls.beautyOutline.isChecked)
+    }
+
+    private fun setBeautyEditorVisible(visible: Boolean) = with(binding) {
+        beautyEditing = visible
+        beautyBack.isEnabled = visible
+        beautyEditor.isVisible = visible
+        if (!visible) beautyFaceOutline.setContour(null)
+        safeContent.isVisible = !visible
+        cameraPreview.scaleType = if (visible) PreviewView.ScaleType.FIT_CENTER else PreviewView.ScaleType.FILL_CENTER
+        updatePreviewLayout()
+        updateCameraControls()
+    }
+
+    private fun closeBeautyOptions(apply: Boolean) {
+        if (!beautyEditing) return
+        if (apply) {
+            saveBeautySettings(beautyPanel.selection(), binding.beautyControls.beautyOutline.isChecked)
+        }
+        beautyProcessor?.updateSettings(beauty)
+        setBeautyEditorVisible(false)
+        if (!beauty.enabled && beautyProcessor != null) cameraProvider?.let { bindCameraUseCases(it) }
+    }
+
+    private fun onBeautyFaceStatus(processor: VideoBeautyProcessor, status: VideoBeautyProcessor.FaceStatus) = runOnUiThread {
+        if (!isDestroyed && beautyEditing && beautyProcessor === processor) showBeautyFaceStatus(status)
+    }
+
+    private fun onBeautyFaceOutline(processor: VideoBeautyProcessor, points: FloatArray?) = runOnUiThread {
+        if (!isDestroyed && beautyEditing && beautyProcessor === processor && binding.beautyControls.beautyOutline.isChecked) {
+            binding.beautyFaceOutline.setContour(points)
+        }
+    }
+
+    private fun showBeautyFaceStatus(status: VideoBeautyProcessor.FaceStatus) = with(binding.beautyControls.beautyFaceStatus) {
+        val found = status == VideoBeautyProcessor.FaceStatus.FOUND
+        val ambiguous = status == VideoBeautyProcessor.FaceStatus.LANDMARKS_UNSTABLE
+        if (!found && !ambiguous) binding.beautyFaceOutline.setContour(null)
+        setText(when (status) {
+            VideoBeautyProcessor.FaceStatus.SEARCHING -> R.string.beauty_face_searching
+            VideoBeautyProcessor.FaceStatus.FOUND -> R.string.beauty_face_found
+            VideoBeautyProcessor.FaceStatus.LANDMARKS_UNSTABLE -> R.string.beauty_face_unstable
+            VideoBeautyProcessor.FaceStatus.MISSING -> R.string.beauty_face_missing
+            VideoBeautyProcessor.FaceStatus.UNAVAILABLE -> R.string.beauty_face_unavailable
+        })
+        setTextColor(ContextCompat.getColor(context, if (found) R.color.accent else R.color.on_dark_secondary))
+    }
+
+    private fun saveBeautySettings(settings: BeautySettings, showOutline: Boolean) {
+        beauty = settings
+        val edit = beautyPrefs.edit().putInt(KEY_VIDEO_BEAUTY, settings.skin).putInt(KEY_SLIM, settings.slim)
+            .putInt(KEY_EYES, settings.eyes).putInt(KEY_FOREHEAD, settings.forehead)
+            .putInt(KEY_BRIGHTEN, settings.brighten).putInt(KEY_NOSE, settings.nose)
+            .putInt(KEY_CHIN, settings.chin).putInt(KEY_JAW, settings.jaw)
+        edit.putBoolean(KEY_SHOW_OUTLINE, showOutline).apply()
+    }
+
+    private fun onTrackingError(processor: VideoBeautyProcessor, error: Throwable) = runOnUiThread {
+        if (isDestroyed || beautyProcessor !== processor) return@runOnUiThread
+        Log.w(TAG, "Face tracking disabled for this camera session", error)
+        toast(R.string.beauty_tracking_error)
+    }
+
+    private fun onBeautyReady(processor: VideoBeautyProcessor) = runOnUiThread {
+        if (isDestroyed || beautyProcessor !== processor) return@runOnUiThread
+        beautyReady = true
+        updateCameraControls()
+    }
+
+    private fun onBeautyError(processor: VideoBeautyProcessor, error: Throwable) = runOnUiThread {
+        if (isDestroyed || beautyProcessor !== processor) return@runOnUiThread
+        Log.w(TAG, "Video beauty processing failed", error)
+        if (beautyEditing) setBeautyEditorVisible(false)
+        // A transient GPU/camera failure changes this capture session, not the user's preset.
+        if (activeRecording != null) {
+            beautyFailedWhileRecording = true
+            stopRecording()
+            toast(R.string.beauty_recording_error)
+        } else {
+            cameraProvider?.let { bindCameraUseCases(it, allowBeauty = false) }
+            toast(R.string.beauty_unavailable)
+        }
     }
 
     private fun switchCamera() {
@@ -670,10 +910,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateCameraControls() = with(binding) {
         val recording = activeRecording != null
+        val beautyLoading = beautyProcessor != null && !beautyReady
+        val beautyActive = beautyProcessor != null && beauty.enabled && !beautyFailedWhileRecording
+        beautyButton.isSelected = beautyActive
+        beautyButton.isEnabled = !recording && !cameraLoading && !importing && videoCapture != null
+        ViewCompat.setStateDescription(beautyButton, getString(if (beautyActive) R.string.beauty_on else R.string.beauty_off))
         val missing = missingPermissions()
         val status = getString(when {
             Manifest.permission.CAMERA in missing -> R.string.camera_off
             cameraLoading -> R.string.camera_loading_short
+            beautyLoading -> R.string.beauty_loading
             videoCapture == null -> R.string.camera_unavailable_short
             Manifest.permission.RECORD_AUDIO in missing -> R.string.camera_mic_off
             Manifest.permission.WRITE_EXTERNAL_STORAGE in missing -> R.string.camera_storage_off
@@ -686,6 +932,7 @@ class MainActivity : AppCompatActivity() {
             recording -> R.string.stop_recording
             Manifest.permission.CAMERA in missing -> R.string.enable_camera
             cameraLoading -> R.string.camera_loading
+            beautyLoading -> R.string.beauty_loading
             missing.isNotEmpty() -> R.string.grant_recording
             videoCapture == null -> R.string.camera_retry
             else -> R.string.record
@@ -699,7 +946,7 @@ class MainActivity : AppCompatActivity() {
         val hint = when {
             recording -> 0
             Manifest.permission.CAMERA in missing -> R.string.permission_camera
-            cameraLoading -> 0
+            cameraLoading || beautyLoading -> 0
             videoCapture == null -> R.string.camera_unavailable
             Manifest.permission.RECORD_AUDIO in missing -> R.string.permission_audio
             Manifest.permission.WRITE_EXTERNAL_STORAGE in missing -> R.string.permission_storage
@@ -707,7 +954,7 @@ class MainActivity : AppCompatActivity() {
         }
         ViewCompat.setStateDescription(recordButton, if (hint == 0) null else getString(hint))
         recordButton.setImageResource(if (recording) R.drawable.ic_shutter_stop else R.drawable.ic_shutter_record)
-        recordButton.isEnabled = !stoppingRecording && !cameraLoading && !importing
+        recordButton.isEnabled = !stoppingRecording && !cameraLoading && !beautyLoading && !importing
         recordButton.alpha = if (recordButton.isEnabled) 1f else 0.52f
         switchCameraButton.isEnabled = !recording && videoCapture != null && hasBothLenses
         editButton.isEnabled = !recording && !importing
@@ -801,6 +1048,10 @@ class MainActivity : AppCompatActivity() {
         activeRecording = null
         stoppingRecording = false
         if (!isDestroyed) {
+            if (beautyFailedWhileRecording) {
+                beautyFailedWhileRecording = false
+                cameraProvider?.let { bindCameraUseCases(it, allowBeauty = false) }
+            }
             updateCameraControls()
             if (saved) toast(R.string.recording_saved) else toast(getString(R.string.recording_error_code, event.error))
         }
@@ -821,5 +1072,14 @@ class MainActivity : AppCompatActivity() {
         private const val STATE_DEFAULT_SPEED = "default_speed"
         private const val STATE_SCROLL_STARTED = "scroll_started"
         private const val STATE_LENS = "lens"
+        private const val KEY_VIDEO_BEAUTY = "level"
+        private const val KEY_SLIM = "slim"
+        private const val KEY_EYES = "eyes"
+        private const val KEY_FOREHEAD = "forehead"
+        private const val KEY_BRIGHTEN = "brighten"
+        private const val KEY_NOSE = "nose"
+        private const val KEY_CHIN = "chin"
+        private const val KEY_JAW = "jaw"
+        private const val KEY_SHOW_OUTLINE = "show_outline"
     }
 }

@@ -8,6 +8,9 @@
     <color name="settings_preview_background">#475262</color>
     <color name="prompt_label">#F0F8FC</color>
     <color name="camera_placeholder">#606778</color>
+    <color name="beauty_control_selected">#365060</color>
+    <color name="beauty_control_outline">#677584</color>
+    <color name="beauty_value_background">#2A3B48</color>
     <color name="accent">#9FDCE7</color>
     <color name="recording_red">#FF415C</color>
     <color name="recording_status">#FF90A0</color>

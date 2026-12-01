@@ -1,0 +1,363 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@color/dark_surface"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp"
+    android:paddingBottom="10dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/beauty_title"
+                android:textColor="@color/on_dark"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/beautyFaceStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:text="@string/beauty_face_searching"
+                android:textColor="@color/on_dark_secondary"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/beautyOutline"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="52dp"
+            android:paddingStart="8dp"
+            android:saveEnabled="false"
+            android:switchPadding="6dp"
+            android:text="@string/beauty_outline"
+            android:textColor="@color/on_dark" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButtonToggleGroup
+            android:id="@+id/beautyTabs"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:saveEnabled="false"
+            app:checkedButton="@id/beautyShapeTab"
+            app:selectionRequired="true"
+            app:singleSelection="true">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/beautySkinTab"
+                style="@style/Widget.Teleprompter.BeautyTab"
+                android:text="@string/beauty_tab_skin" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/beautyShapeTab"
+                style="@style/Widget.Teleprompter.BeautyTab"
+                android:text="@string/beauty_tab_shape" />
+        </com.google.android.material.button.MaterialButtonToggleGroup>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/beautyNatural"
+            style="@style/Widget.Teleprompter.BeautyTab"
+            android:layout_width="wrap_content"
+            android:layout_weight="0"
+            android:layout_marginStart="10dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/beauty_natural"
+            android:textColor="@color/accent" />
+    </LinearLayout>
+
+    <ScrollView
+        android:id="@+id/beautyControlScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="4dp"
+        android:layout_weight="1"
+        android:saveEnabled="false">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/beautySkinControls"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Widget.Teleprompter.BeautyLabel"
+                        android:layout_width="76dp"
+                        android:layout_weight="0"
+                        android:labelFor="@id/beautyStrength"
+                        android:text="@string/beauty_strength" />
+
+                    <androidx.appcompat.widget.AppCompatSeekBar
+                        android:id="@+id/beautyStrength"
+                        style="@style/Widget.Teleprompter.BeautySlider"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="8dp"
+                        android:contentDescription="@string/beauty_strength" />
+
+                    <TextView
+                        android:id="@+id/beautyLevelValue"
+                        style="@style/Widget.Teleprompter.BeautyValue" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Widget.Teleprompter.BeautyLabel"
+                        android:layout_width="76dp"
+                        android:layout_weight="0"
+                        android:labelFor="@id/brightStrength"
+                        android:text="@string/beauty_bright" />
+
+                    <androidx.appcompat.widget.AppCompatSeekBar
+                        android:id="@+id/brightStrength"
+                        style="@style/Widget.Teleprompter.BeautySlider"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="8dp"
+                        android:contentDescription="@string/beauty_bright" />
+
+                    <TextView
+                        android:id="@+id/brightValue"
+                        style="@style/Widget.Teleprompter.BeautyValue" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/beautyShapeControls"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Widget.Teleprompter.BeautyLabel"
+                        android:layout_width="76dp"
+                        android:layout_weight="0"
+                        android:labelFor="@id/slimStrength"
+                        android:text="@string/beauty_slim" />
+
+                    <androidx.appcompat.widget.AppCompatSeekBar
+                        android:id="@+id/slimStrength"
+                        style="@style/Widget.Teleprompter.BeautySlider"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="8dp"
+                        android:contentDescription="@string/beauty_slim" />
+
+                    <TextView
+                        android:id="@+id/slimValue"
+                        style="@style/Widget.Teleprompter.BeautyValue" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Widget.Teleprompter.BeautyLabel"
+                        android:layout_width="76dp"
+                        android:layout_weight="0"
+                        android:labelFor="@id/eyesStrength"
+                        android:text="@string/beauty_eyes" />
+
+                    <androidx.appcompat.widget.AppCompatSeekBar
+                        android:id="@+id/eyesStrength"
+                        style="@style/Widget.Teleprompter.BeautySlider"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="8dp"
+                        android:contentDescription="@string/beauty_eyes" />
+
+                    <TextView
+                        android:id="@+id/eyesValue"
+                        style="@style/Widget.Teleprompter.BeautyValue" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Widget.Teleprompter.BeautyLabel"
+                        android:layout_width="76dp"
+                        android:layout_weight="0"
+                        android:labelFor="@id/foreheadStrength"
+                        android:text="@string/beauty_forehead" />
+
+                    <androidx.appcompat.widget.AppCompatSeekBar
+                        android:id="@+id/foreheadStrength"
+                        style="@style/Widget.Teleprompter.BeautySlider"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="8dp"
+                        android:contentDescription="@string/beauty_forehead" />
+
+                    <TextView
+                        android:id="@+id/foreheadValue"
+                        style="@style/Widget.Teleprompter.BeautyValue" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Widget.Teleprompter.BeautyLabel"
+                        android:layout_width="76dp"
+                        android:layout_weight="0"
+                        android:labelFor="@id/noseStrength"
+                        android:text="@string/beauty_nose" />
+
+                    <androidx.appcompat.widget.AppCompatSeekBar
+                        android:id="@+id/noseStrength"
+                        style="@style/Widget.Teleprompter.BeautySlider"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="8dp"
+                        android:contentDescription="@string/beauty_nose" />
+
+                    <TextView
+                        android:id="@+id/noseValue"
+                        style="@style/Widget.Teleprompter.BeautyValue" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Widget.Teleprompter.BeautyLabel"
+                        android:layout_width="76dp"
+                        android:layout_weight="0"
+                        android:labelFor="@id/chinStrength"
+                        android:text="@string/beauty_chin" />
+
+                    <androidx.appcompat.widget.AppCompatSeekBar
+                        android:id="@+id/chinStrength"
+                        style="@style/Widget.Teleprompter.BeautySlider"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="8dp"
+                        android:contentDescription="@string/beauty_chin" />
+
+                    <TextView
+                        android:id="@+id/chinValue"
+                        style="@style/Widget.Teleprompter.BeautyValue" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Widget.Teleprompter.BeautyLabel"
+                        android:layout_width="76dp"
+                        android:layout_weight="0"
+                        android:labelFor="@id/jawStrength"
+                        android:text="@string/beauty_jaw" />
+
+                    <androidx.appcompat.widget.AppCompatSeekBar
+                        android:id="@+id/jawStrength"
+                        style="@style/Widget.Teleprompter.BeautySlider"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="8dp"
+                        android:contentDescription="@string/beauty_jaw" />
+
+                    <TextView
+                        android:id="@+id/jawValue"
+                        style="@style/Widget.Teleprompter.BeautyValue" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/on_dark_secondary"
+                android:text="@string/beauty_hint"
+                android:textAppearance="?attr/textAppearanceBody2" />
+        </LinearLayout>
+    </ScrollView>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="6dp"
+        android:background="@color/beauty_control_outline" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/beautyCancel"
+            style="@style/Widget.Teleprompter.BeautyButton.Outline"
+            android:text="@string/cancel" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/beautyConfirm"
+            style="@style/Widget.Teleprompter.BeautyButton.Primary"
+            android:layout_marginStart="12dp"
+            android:text="@string/beauty_apply" />
+    </LinearLayout>
+</LinearLayout>
