@@ -1,104 +1,47 @@
-> This fork builds **中文提词相机** (`com.wltechblog.teleprompter.cn`). See [README_CN.md](README_CN.md) for its features, build, and source attribution. The original upstream README follows.
+# 中文提词相机
 
-# WLTechBlog Teleprompter
+一款离线 Android 提词器。在同一屏幕上看稿、调节滚动速度和录制视频，适合录口播、练习演讲或制作课程。应用默认使用简体中文，无需登录，不申请网络权限。
 
-An Android teleprompter app for reading scripts and presentations. Load a `.txt` file, set your pace, and record yourself presenting — all from one screen.
+- 当前版本：`1.1`（`versionCode 2`）
+- 系统要求：Android 7.0 或更高版本
+- 应用包名：`com.wltechblog.teleprompter.cn`，可与上游原版同时安装
 
-## Features
+## 怎么用
 
-### Teleprompter
-- Load scripts from `.txt` files
-- Auto-scroll with a smooth, configurable speed
-- Manual scroll supported at any time, including during playback
-- Play / Pause / Reset controls
-- Portrait and landscape support (sensor rotation)
+1. **准备稿件**：点顶部的「编辑稿件」，直接输入或粘贴，点「保存并返回」。也可以点「导入 TXT」，选择 UTF-8 编码的文本文件（上限 128 KiB）。保存的草稿下次打开会自动恢复。
+2. **开始提词**：点快门左侧的播放按钮，用速度滑杆随时调速。滚动和录制时都可以手动拖稿、暂停、继续或回到开头。
+3. **录制视频**：首次使用时点「启用相机」并授权。默认使用前置镜头，点「翻转镜头」可切到后置。点红色快门开始录制，再点方形停止按钮结束。带声音的 MP4 保存在相册的 `Movies/TeleprompterCN` 目录，提词稿和操作按钮不会出现在成片里。
+4. **调整显示**：在「设置」里调整稿件字号、默认滚动速度和稿件底色不透明度，也可以在全屏取景与相机小窗之间切换。
 
-### Camera & Recording
-- Front camera preview shown as a picture-in-picture overlay while you read
-- Record yourself presenting directly in the app — saved as MP4 to `Movies/Teleprompter/`
-- Switch between front and back cameras with one tap
-- Recording stops cleanly before a camera switch
+### 权限
 
-### Auto-hide UI
-- Controls and the action bar hide automatically when playback starts, giving you a full-screen reading view
-- Tap anywhere to bring controls back for 5 seconds
-- Controls return immediately when you pause or reset
+| 权限 | 用途 |
+| --- | --- |
+| 相机 | 取景和录制视频 |
+| 麦克风 | 为录制的视频收音 |
+| 存储（仅 Android 7–9） | 将视频保存到公共相册 |
 
-### Settings
-- **Font size** — adjust from 12 sp to 60 sp with a live preview
-- **Default scroll speed** — set the starting speed the slider uses each session
-- Settings are saved and applied automatically on every launch
+不授予相机权限也能使用提词功能；不授予麦克风权限仍可预览相机，但不能录制。
 
-## Building the Project
+## 构建和安装
 
-### Prerequisites
+准备 JDK 17、Android SDK Platform 34 和 Build Tools 34.0.0。项目自带 Gradle Wrapper；设置 `ANDROID_HOME`，或在 `local.properties` 中用 `sdk.dir` 指定本机 SDK 路径。使用 Windows 时，将 `./gradlew` 换成 `gradlew.bat`。
 
-- Java Development Kit (JDK) 17 or higher
-- Android SDK (API level 33)
-- Gradle 8.4 or higher
-
-### Build Instructions
-
-1. Clone the repository
-2. Set up your `local.properties` file with the path to your Android SDK:
-   ```
-   sdk.dir=/path/to/your/android-sdk
-   ```
-3. Build the debug APK:
-   ```bash
-   ./gradlew assembleDebug
-   ```
-4. The APK will be generated at:
-   ```
-   app/build/outputs/apk/debug/app-debug.apk
-   ```
-
-### Installing on Device
-
-```bash
-adb install app/build/outputs/apk/debug/app-debug.apk
+```sh
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-Or copy the APK to your device and install it manually.
+生成的调试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。在 Android 手机上开启 USB 调试、连接电脑并确认授权后，可用 Android SDK Platform-Tools 中的 `adb` 安装：
 
-## Permissions
+```sh
+adb devices
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
 
-The app requests the following permissions at runtime:
+覆盖安装需要新旧 APK 使用相同的签名。离线构建、签名校验和真机测试清单见 [开发与验证说明](README_CN.md)。
 
-| Permission | Purpose |
-|---|---|
-| `CAMERA` | Camera preview and recording |
-| `RECORD_AUDIO` | Audio track in recorded videos |
-| `WRITE_EXTERNAL_STORAGE` | Saving recordings on Android 9 and older |
+## 来源与许可
 
-The app functions as a plain teleprompter if camera permissions are denied.
+本项目基于 [wltb-teleprompter](https://github.com/wltechblog/wltb-teleprompter) v1.1.0（`f05e56f`），保留原作者署名 **Copyright (C) 2026 Josh at WLTechBlog**。中文稿件编辑与相机叠稿的交互参考了 [CueCam](https://github.com/lustsazeus-lab/CueCam)，实现独立编写。
 
-## Usage
-
-1. Tap **Load Script** to select a `.txt` file
-2. Tap **Play** to start scrolling — the controls will fade out automatically
-3. Adjust scroll speed with the slider before or during playback
-4. Tap the screen during playback to briefly reveal the controls
-5. Tap **⏺ Record** to start recording; tap **⏹ Stop** to finish
-6. Tap **⇄ Camera** to switch between front and back cameras
-7. Open the **⋮ menu → Settings** to change font size or default speed
-8. Tap **Reset** to stop and return to the top
-
-## License
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
-
-## Copyright
-
-Copyright (C) 2026 Josh at WLTechBlog
+代码采用 **GPL-3.0-or-later** 许可，见 [LICENSE](LICENSE) 和 [GPLv3 全文](COPYING)。分发 APK 时，请按 GPL 提供对应源码。
