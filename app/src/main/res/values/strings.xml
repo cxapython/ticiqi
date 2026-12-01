@@ -40,9 +40,15 @@
     <string name="font_size_value">%1$d sp</string>
     <string name="font_preview">镜头就在眼前，像聊天一样自然地读出这句话。</string>
     <string name="small_preview">使用小窗相机</string>
-    <string name="small_preview_summary">关闭时，内置相机铺满视图，稿件叠在预览上方。稿件不会写入视频。</string>
+    <string name="small_preview_summary">开启后，拖相机画面移动，拖左上角缩放；拖稿件标题移动，拖右下角缩放。长按相机画面或稿件标题可恢复默认。</string>
     <string name="opacity_label">稿件底色不透明度</string>
     <string name="percentage">%1$d%%</string>
+    <string name="move_camera_window">相机小窗，拖动可移动位置</string>
+    <string name="resize_camera_window">拖动调整相机小窗大小</string>
+    <string name="reset_camera_window">恢复相机小窗默认大小和位置</string>
+    <string name="move_prompt_window">提词稿，拖动标题可移动位置</string>
+    <string name="resize_prompt_window">拖动调整提词稿区域大小</string>
+    <string name="reset_prompt_window">恢复稿件窗口默认大小和位置</string>
     <string name="camera_preview">相机实时预览</string>
     <string name="enable_camera">启用相机</string>
     <string name="grant_recording">授权录制</string>

@@ -25,12 +25,14 @@
         app:tint="@color/camera_placeholder" />
 
     <View
+        android:id="@+id/captureTopShade"
         android:layout_width="match_parent"
         android:layout_height="152dp"
         android:background="@drawable/bg_capture_top"
         android:importantForAccessibility="no" />
 
     <View
+        android:id="@+id/captureBottomShade"
         android:layout_width="match_parent"
         android:layout_height="232dp"
         android:layout_gravity="bottom"
@@ -124,10 +126,12 @@
                     android:id="@+id/promptCard"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_gravity="top|start"
                     android:background="@drawable/bg_prompt_card"
                     android:orientation="vertical">
 
                     <TextView
+                        android:id="@+id/promptDragHandle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:drawablePadding="8dp"
@@ -165,6 +169,20 @@
                             android:textColor="@color/on_dark"
                             android:textSize="24sp" />
                     </com.wltechblog.teleprompter.PromptScrollView>
+
+                    <androidx.appcompat.widget.AppCompatImageView
+                        android:id="@+id/promptResizeHandle"
+                        android:layout_width="48dp"
+                        android:layout_height="32dp"
+                        android:layout_gravity="end"
+                        android:contentDescription="@string/resize_prompt_window"
+                        android:paddingStart="20dp"
+                        android:paddingTop="5dp"
+                        android:paddingEnd="9dp"
+                        android:paddingBottom="7dp"
+                        android:scaleType="fitCenter"
+                        android:visibility="gone"
+                        app:srcCompat="@drawable/ic_floating_resize" />
                 </LinearLayout>
             </com.wltechblog.teleprompter.PromptStage>
 
@@ -289,4 +307,17 @@
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
+    <androidx.appcompat.widget.AppCompatImageView
+        android:id="@+id/cameraResizeHandle"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_gravity="top|left"
+        android:background="@drawable/bg_icon_action"
+        android:contentDescription="@string/resize_camera_window"
+        android:elevation="7dp"
+        android:padding="10dp"
+        android:rotation="180"
+        android:scaleType="fitCenter"
+        android:visibility="gone"
+        app:srcCompat="@drawable/ic_floating_resize" />
 </FrameLayout>

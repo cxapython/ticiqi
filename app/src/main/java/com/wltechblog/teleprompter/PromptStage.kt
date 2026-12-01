@@ -7,13 +7,20 @@ import android.view.View
 import android.widget.FrameLayout
 import kotlin.math.roundToInt
 
-/** The card wraps short scripts; long ones get a viewport rather than taking over the preview. */
+/** Cap the overlay on full-screen video; in reading mode let the script fill the stage. */
 class PromptStage(context: Context, attrs: AttributeSet) : FrameLayout(context, attrs) {
+    var expanded: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
     override fun measureChildWithMargins(
         child: View, parentWidthMeasureSpec: Int, widthUsed: Int,
         parentHeightMeasureSpec: Int, heightUsed: Int
     ) {
-        val spec = if (MeasureSpec.getMode(parentHeightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+        val spec = if (expanded || MeasureSpec.getMode(parentHeightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
             parentHeightMeasureSpec
         } else {
             val available = MeasureSpec.getSize(parentHeightMeasureSpec)

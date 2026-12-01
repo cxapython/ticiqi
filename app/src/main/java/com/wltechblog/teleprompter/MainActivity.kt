@@ -18,6 +18,7 @@ import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.media.MediaScannerConnection
 import android.net.Uri
@@ -78,7 +79,18 @@ class MainActivity : AppCompatActivity() {
     private var speed = SettingsActivity.DEFAULT_SPEED
     private var appliedDefaultSpeed: Int? = null
     private var smallPreview = false
-    private var sideControlsWidth = 0
+    private val floatingPrefs by lazy { getSharedPreferences("floating_layout", MODE_PRIVATE) }
+    private lateinit var floatingPrompt: FloatingPrompt
+    private var previewGeometry: PreviewGeometry? = null
+    private var previewAnchor: FloatPoint? = null
+    private var previewWidthDp = 0f
+
+    private data class PreviewGeometry(
+        val home: FloatPoint, val bounds: DragRegion,
+        val size: FloatPoint, val minWidth: Int, val maxWidth: Int
+    ) {
+        fun position(anchor: FloatPoint?): FloatPoint = anchor?.let(bounds::fromFraction) ?: home
+    }
 
     private var cameraProvider: ProcessCameraProvider? = null
     private var cameraLoading = false
@@ -143,6 +155,11 @@ class MainActivity : AppCompatActivity() {
         }
         ViewCompat.requestApplyInsets(binding.safeContent)
         draft = LocalDraft(filesDir)
+        floatingPrompt = FloatingPrompt(binding, floatingPrefs)
+        previewWidthDp = floatingPrefs.getFloat("camera_width_dp", 0f)
+        if (floatingPrefs.contains("camera_x")) {
+            previewAnchor = FloatPoint(floatingPrefs.getFloat("camera_x", 0f), floatingPrefs.getFloat("camera_y", 0f))
+        }
         scrollRate = ScrollRate(resources.displayMetrics.density)
         lensFacing = savedInstanceState?.getInt(STATE_LENS, lensFacing) ?: lensFacing
         speed = savedInstanceState?.getInt(STATE_SPEED, speed) ?: speed
@@ -220,7 +237,9 @@ class MainActivity : AppCompatActivity() {
             touchingPrompt = touching
             if (!touching) scrollRate.reset()
         }
-        promptStage.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updatePreviewLayout() }
+        cameraPreview.installFloatingDrag(getString(R.string.reset_camera_window), ::resetCameraWindow, ::startCameraDrag)
+        cameraResizeHandle.installFloatingDrag(start = ::startCameraResize)
+        root.viewTreeObserver.addOnGlobalLayoutListener { updatePreviewLayout() }
     }
 
     private fun applyPreferences() {
@@ -234,14 +253,19 @@ class MainActivity : AppCompatActivity() {
             binding.scrollSpeed.progress = (defaultSpeed - 1).coerceIn(0, 99)
             appliedDefaultSpeed = defaultSpeed
         }
-        smallPreview = prefs.getBoolean(SettingsActivity.KEY_SMALL_PREVIEW, false)
-        updatePreviewLayout()
+        val useSmallPreview = prefs.getBoolean(SettingsActivity.KEY_SMALL_PREVIEW, false)
+        if (useSmallPreview != smallPreview) {
+            smallPreview = useSmallPreview
+            adaptLayout(resources.configuration)
+        } else {
+            updatePreviewLayout()
+        }
     }
 
     private fun adaptLayout(configuration: Configuration) = with(binding) {
-        val sideControls = configuration.screenWidthDp >= 360 &&
+        val sideControls = !smallPreview && configuration.screenWidthDp >= 360 &&
             (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE || configuration.screenHeightDp < 340)
-        sideControlsWidth = if (sideControls) dp((configuration.screenWidthDp * 0.42f).toInt().coerceIn(216, 280)) else 0
+        val sideControlsWidth = dp((configuration.screenWidthDp * 0.42f).toInt().coerceIn(216, 280))
         body.orientation = if (sideControls) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         promptStage.layoutParams = if (sideControls) {
             LinearLayout.LayoutParams(0, -1, 1f)
@@ -257,27 +281,128 @@ class MainActivity : AppCompatActivity() {
     private fun updatePreviewLayout() = with(binding) {
         val ready = videoCapture != null && granted(Manifest.permission.CAMERA)
         val pip = ready && smallPreview
-        val previewWidth = minOf(dp(SMALL_PREVIEW_WIDTH_DP), promptStage.width / 3)
-        val inset = if (pip && previewWidth > 0) previewWidth + dp(8) else 0
-        val cardParams = promptCard.layoutParams as FrameLayout.LayoutParams
-        if (cardParams.marginEnd != inset) {
-            cardParams.marginEnd = inset
-            promptCard.layoutParams = cardParams
-        }
-        if (pip) {
-            val top = safeContent.top + body.top + promptStage.top + promptStage.paddingTop
-            val end = safeContent.paddingEnd + promptStage.paddingEnd + sideControlsWidth
-            val height = (promptStage.height - promptStage.paddingTop).coerceIn(1, dp(144))
-            placePreview(previewWidth.coerceAtLeast(1), height, top, end)
-        } else {
-            placePreview(-1, -1, 0, 0)
-        }
+        floatingPrompt.layout(smallPreview)
+        captureTopShade.isVisible = !smallPreview
+        captureBottomShade.isVisible = !smallPreview
+        cameraPlaceholder.isVisible = !ready && !smallPreview
+        val pipPlaced = placeSmallPreview(pip)
+        if (!pip) placePreview(-1, -1, 0, 0)
         if (cameraPreview.clipToOutline != pip) {
             cameraPreview.setBackgroundResource(if (pip) R.drawable.bg_preview_pip else 0)
             cameraPreview.clipToOutline = pip
+            cameraPreview.translationZ = if (pip) dp(6).toFloat() else 0f
+            cameraPreview.contentDescription = getString(if (pip) R.string.move_camera_window else R.string.camera_preview)
         }
-        cameraPreview.isVisible = ready
-        cameraPlaceholder.isVisible = !ready
+        if (!pipPlaced) {
+            previewGeometry = null
+            cameraPreview.translationX = 0f
+            cameraPreview.translationY = 0f
+        }
+        cameraPreview.isVisible = ready && (!pip || pipPlaced)
+        cameraResizeHandle.isVisible = pipPlaced
+    }
+
+    /** The preview floats only in the reading area. Controls always retain their full width. */
+    private fun placeSmallPreview(pip: Boolean, resizeCorner: FloatPoint? = null): Boolean = with(binding) {
+        if (!pip || body.orientation != LinearLayout.VERTICAL || promptStage.width <= 0 || promptStage.height <= 0) {
+            return@with false
+        }
+
+        val stage = Rect(0, 0, promptStage.width, promptStage.height)
+        root.offsetDescendantRectToMyCoords(promptStage, stage)
+        stage.left += promptStage.paddingLeft
+        stage.top += promptStage.paddingTop
+        stage.right -= promptStage.paddingRight
+        stage.bottom -= dp(4)
+
+        val maxWidth = minOf(dp(176), stage.width(), previewWidthForHeight(stage.height()))
+        if (maxWidth < dp(28)) return@with false
+        val minWidth = minOf(dp(52), maxWidth)
+        val width = (if (previewWidthDp > 0f) dp(previewWidthDp) else dp(88)).coerceIn(minWidth, maxWidth)
+        val height = previewHeight(width)
+        val bounds = DragRegion(stage.left.toFloat(), stage.top.toFloat(), (stage.right - width).toFloat(),
+            (stage.bottom - height).toFloat())
+        val rtl = root.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val home = FloatPoint(if (rtl) bounds.left else bounds.right, bounds.bottom)
+        val geometry = PreviewGeometry(home, bounds, FloatPoint(width.toFloat(), height.toFloat()), minWidth, maxWidth)
+        previewGeometry = geometry
+        if (resizeCorner != null) {
+            val point = bounds.clamp(FloatPoint(resizeCorner.x - width, resizeCorner.y - height))
+            previewAnchor = if (point == home) null else bounds.toFraction(point)
+        }
+        val baseX = home.x.roundToInt()
+        val baseY = home.y.roundToInt()
+        placePreview(width, height, baseY, if (rtl) baseX else root.width - baseX - width)
+        positionResizeHandle(baseX, baseY, minOf(width, dp(36)))
+        moveCameraWindow(geometry.position(previewAnchor), home)
+        true
+    }
+
+    private fun positionResizeHandle(left: Int, top: Int, size: Int) = with(binding.cameraResizeHandle) {
+        val params = layoutParams as FrameLayout.LayoutParams
+        if (params.leftMargin != left || params.topMargin != top || params.width != size || params.height != size) {
+            params.leftMargin = left
+            params.topMargin = top
+            params.width = size
+            params.height = size
+            layoutParams = params
+        }
+    }
+
+    private fun moveCameraWindow(position: FloatPoint, home: FloatPoint) = with(binding) {
+        val x = position.x - home.x
+        val y = position.y - home.y
+        cameraPreview.translationX = x
+        cameraPreview.translationY = y
+        cameraResizeHandle.translationX = x
+        cameraResizeHandle.translationY = y
+    }
+
+    private fun startCameraResize(): ((FloatPoint, Boolean) -> Unit)? {
+        val geometry = previewGeometry ?: return null
+        val corner = geometry.position(previewAnchor) + geometry.size
+        val density = resources.displayMetrics.density
+        return { delta, finished ->
+            previewGeometry?.let { current ->
+                val width = resizedPreviewWidth(geometry.size.x, delta).roundToInt()
+                    .coerceIn(current.minWidth, current.maxWidth)
+                previewWidthDp = width / density
+                placeSmallPreview(pip = true, resizeCorner = corner)
+                if (finished) saveCameraLayout()
+            }
+        }
+    }
+
+    private fun startCameraDrag(): ((FloatPoint, Boolean) -> Unit)? {
+        val geometry = previewGeometry ?: return null
+        val origin = geometry.position(previewAnchor)
+        return { delta, finished ->
+            previewGeometry?.let { current ->
+                val point = current.bounds.clamp(origin + delta)
+                previewAnchor = if (point == current.home) null else current.bounds.toFraction(point)
+                moveCameraWindow(point, current.home)
+                if (finished) saveCameraLayout()
+            }
+        }
+    }
+
+    private fun resetCameraWindow(): Boolean {
+        if (previewGeometry == null) return false
+        previewAnchor = null
+        previewWidthDp = 0f
+        updatePreviewLayout()
+        saveCameraLayout()
+        return true
+    }
+
+    private fun saveCameraLayout() {
+        val anchor = previewAnchor
+        with(floatingPrefs.edit()) {
+            if (anchor == null) remove("camera_x").remove("camera_y")
+            else putFloat("camera_x", anchor.x).putFloat("camera_y", anchor.y)
+            if (previewWidthDp > 0f) putFloat("camera_width_dp", previewWidthDp) else remove("camera_width_dp")
+            apply()
+        }
     }
 
     private fun placePreview(width: Int, height: Int, top: Int, end: Int) {
@@ -292,7 +417,9 @@ class MainActivity : AppCompatActivity() {
         binding.cameraPreview.layoutParams = params
     }
 
-    private fun dp(value: Int) = (resources.displayMetrics.density * value).roundToInt()
+    private fun dp(value: Int) = dp(value.toFloat())
+
+    private fun dp(value: Float) = (resources.displayMetrics.density * value).roundToInt()
 
     private fun restoreDraft(reset: Boolean) {
         try {
@@ -689,7 +816,6 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "TeleprompterCN"
-        private const val SMALL_PREVIEW_WIDTH_DP = 104
         private const val STATE_SCROLL_Y = "scroll_y"
         private const val STATE_SPEED = "speed"
         private const val STATE_DEFAULT_SPEED = "default_speed"
