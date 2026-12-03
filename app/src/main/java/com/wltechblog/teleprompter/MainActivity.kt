@@ -103,10 +103,14 @@ class MainActivity : AppCompatActivity() {
     private var videoCapture: VideoCapture<Recorder>? = null
     private val beautyPrefs by lazy { getSharedPreferences("video_beauty", MODE_PRIVATE) }
     private var beauty = BeautySettings()
+    private var beautyEnabled = true
+    private var boundBeautyRoute: BeautyCameraRoute? = null
     private var beautyProcessor: VideoBeautyProcessor? = null
     private var beautyFailedWhileRecording = false
     private var beautyReady = false
     private var beautyEditing = false
+    private var mtEngineEnabled = true
+    private var preferM3Beauty = false
     private val beautyBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() = closeBeautyOptions(apply = false)
     }
@@ -187,11 +191,18 @@ class MainActivity : AppCompatActivity() {
             beautyPrefs.getInt(key, default).coerceIn(VideoBeauty.OFF, VideoBeauty.MAX)
         val savedSkin = savedStrength(KEY_VIDEO_BEAUTY)
         beauty = BeautySettings(
+            classicWhitening = beautyPrefs.getBoolean(KEY_CLASSIC_WHITENING, false),
             skin = savedSkin, slim = savedStrength(KEY_SLIM), eyes = savedStrength(KEY_EYES),
             forehead = savedStrength(KEY_FOREHEAD), brighten = savedStrength(KEY_BRIGHTEN, savedSkin),
             nose = savedStrength(KEY_NOSE), jaw = savedStrength(KEY_JAW),
-            chin = beautyPrefs.getInt(KEY_CHIN, 0).coerceIn(-VideoBeauty.MAX, VideoBeauty.MAX)
+            chin = beautyPrefs.getInt(KEY_CHIN, 0).coerceIn(-VideoBeauty.MAX, VideoBeauty.MAX),
+            ruddy = savedStrength(KEY_RUDDY),
+            temperature = beautyPrefs.getInt(KEY_TEMPERATURE, 0).coerceIn(-VideoBeauty.MAX, VideoBeauty.MAX),
         )
+        // A missing switch preserves the legacy routing: saved levels apply, zero is direct outside the editor.
+        beautyEnabled = beautyPrefs.getBoolean(KEY_BEAUTY_ENABLED, true)
+        mtEngineEnabled = beautyPrefs.getBoolean(KEY_MT_ENGINE, true)
+        preferM3Beauty = beautyPrefs.getBoolean(KEY_MT_RT_BACKEND, false)
         setupControls()
         adaptLayout(resources.configuration)
         restoreDraft(reset = false)
@@ -227,6 +238,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        if (PreviewPair.ENABLED) PreviewPair.cancel()
         pauseScroll()
         super.onPause()
     }
@@ -252,6 +264,9 @@ class MainActivity : AppCompatActivity() {
         recordButton.setOnClickListener { onRecordButtonPressed() }
         switchCameraButton.setOnClickListener { switchCamera() }
         beautyButton.setOnClickListener { showBeautyOptions() }
+        if (PreviewPair.ENABLED) PreviewPair.install(beautyButton) {
+            beautyProcessor?.takeIf { it.isM3Preview && beautyReady && !cameraBindingLocked }
+        }
         beautyPanel = BeautyPanel(beautyControls, ::previewBeautySettings)
         with(beautyControls) {
             beautyTabs.addOnButtonCheckedListener { _, id, checked ->
@@ -261,6 +276,11 @@ class MainActivity : AppCompatActivity() {
                     beautyShapeControls.isVisible = !skinTab
                     beautyControlScroll.scrollTo(0, 0)
                 }
+            }
+            beautyClassic.setOnClickListener {
+                beautyPanel.display(BeautySettings.Classic)
+                previewBeautySettings()
+                beautyClassic.announceForAccessibility(getString(R.string.beauty_classic_preview))
             }
             beautyNatural.setOnClickListener {
                 beautyPanel.display(BeautySettings.Natural)
@@ -723,7 +743,24 @@ class MainActivity : AppCompatActivity() {
         }, ContextCompat.getMainExecutor(this))
     }
 
+    private val cameraBindingLocked get() = activeRecording != null || stoppingRecording
+
+    private val requestedBeautyEnabled get() =
+        if (beautyEditing) binding.beautyControls.beautyMaster.isChecked else beautyEnabled
+
+    private fun beautyCameraRoute(allowBeauty: Boolean = true) =
+        BeautyCameraRoute.select(beauty, beautyEditing, requestedBeautyEnabled, allowBeauty, preferM3Beauty)
+
+    private fun syncBeautyCameraRoute() {
+        if (cameraBindingLocked) return
+        if (boundBeautyRoute != beautyCameraRoute()) cameraProvider?.let { bindCameraUseCases(it) }
+    }
+
     private fun bindCameraUseCases(provider: ProcessCameraProvider, allowBeauty: Boolean = true) {
+        // Keep both use cases bound until Finalize, including while stop is pending.
+        if (cameraBindingLocked) return
+        val route = beautyCameraRoute(allowBeauty)
+        boundBeautyRoute = null
         val previousProcessor = beautyProcessor
         beautyProcessor = null
         beautyReady = false
@@ -753,11 +790,17 @@ class MainActivity : AppCompatActivity() {
                     .setQualitySelector(QualitySelector.from(Quality.HD, FallbackStrategy.lowerQualityOrHigherThan(Quality.HD)))
                     .build()
                 val capture = VideoCapture.withOutput(recorder)
-                if (!allowBeauty || (!beauty.enabled && !beautyEditing)) {
+                if (route == BeautyCameraRoute.DIRECT) {
                     provider.bindToLifecycle(this, selector, preview, capture)
                 } else {
-                    val processor = VideoBeautyProcessor(this, beauty, ::onBeautyReady, ::onBeautyError,
-                        ::onTrackingError, ::onBeautyFaceStatus, ::onBeautyFaceOutline)
+                    val controls = binding.beautyControls
+                    val settings = if (beautyEditing) beautyPanel.selection() else beauty
+                    val mtEnabled = if (beautyEditing) controls.beautyMtEngine.isChecked else mtEngineEnabled
+                    val processor = VideoBeautyProcessor(this, settings, mtEnabled = mtEnabled,
+                        onReady = ::onBeautyReady, onError = ::onBeautyError,
+                        onTrackingError = ::onTrackingError, onMtError = ::onMtError,
+                        onFaceStatus = ::onBeautyFaceStatus, onFaceOutline = ::onBeautyFaceOutline,
+                        mtRtPassthrough = route == BeautyCameraRoute.M3)
                     beautyProcessor = processor
                     if (beautyEditing) previewBeautySettings()
                     val group = UseCaseGroup.Builder()
@@ -768,11 +811,13 @@ class MainActivity : AppCompatActivity() {
                     provider.bindToLifecycle(this, selector, group)
                 }
                 videoCapture = capture
+                boundBeautyRoute = route
+                Log.d(TAG, "Camera preview bound: route=$route")
                 hasBothLenses = front && back
             }
         } catch (error: Exception) {
             Log.w(TAG, "Camera binding failed", error)
-            if (allowBeauty && (beauty.enabled || beautyEditing)) {
+            if (route != BeautyCameraRoute.DIRECT) {
                 if (beautyEditing) setBeautyEditorVisible(false)
                 bindCameraUseCases(provider, allowBeauty = false)
                 toast(R.string.beauty_unavailable)
@@ -785,10 +830,24 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showBeautyOptions() = with(binding.beautyControls) {
-        if (beautyEditing || activeRecording != null || cameraLoading || importing || videoCapture == null) return@with
+        if (beautyEditing || cameraBindingLocked || cameraLoading || importing || videoCapture == null) return@with
         pauseScroll()
+        beautyMaster.setOnCheckedChangeListener(null)
+        beautyMaster.isChecked = beautyEnabled
+        beautyMaster.setOnCheckedChangeListener { _, checked ->
+            if (!beautyEditing || cameraBindingLocked) return@setOnCheckedChangeListener
+            updateBeautyEditorMaster(checked)
+            syncBeautyCameraRoute()
+            previewBeautySettings()
+        }
         beautyOutline.setOnCheckedChangeListener(null)
         beautyOutline.isChecked = beautyPrefs.getBoolean(KEY_SHOW_OUTLINE, true)
+        beautyMtEngine.setOnCheckedChangeListener(null)
+        beautyMtEngine.isChecked = mtEngineEnabled
+        beautyMtEngine.setOnCheckedChangeListener { _, checked ->
+            beautyProcessor?.setMtEnabled(checked)
+            previewBeautySettings()
+        }
         val skinTab = beautyTabs.checkedButtonId == R.id.beautySkinTab
         beautySkinControls.isVisible = skinTab
         beautyShapeControls.isVisible = !skinTab
@@ -798,14 +857,27 @@ class MainActivity : AppCompatActivity() {
             if (!checked) binding.beautyFaceOutline.setContour(null)
             previewBeautySettings()
         }
-        showBeautyFaceStatus(VideoBeautyProcessor.FaceStatus.SEARCHING)
+        updateBeautyEditorMaster(beautyMaster.isChecked)
         setBeautyEditorVisible(true)
-        if (beautyProcessor == null) cameraProvider?.let { bindCameraUseCases(it) }
-        else previewBeautySettings()
+        syncBeautyCameraRoute()
+        previewBeautySettings()
+    }
+
+    private fun updateBeautyEditorMaster(enabled: Boolean) = with(binding.beautyControls) {
+        beautyPanel.setEnabled(enabled)
+        beautyClassic.isEnabled = enabled
+        beautyNatural.isEnabled = enabled
+        beautyOutline.isEnabled = enabled
+        if (enabled) showBeautyFaceStatus(VideoBeautyProcessor.FaceStatus.SEARCHING)
+        else {
+            binding.beautyFaceOutline.setContour(null)
+            beautyFaceStatus.setText(R.string.beauty_off_direct)
+            beautyFaceStatus.setTextColor(ContextCompat.getColor(root.context, R.color.on_dark_secondary))
+        }
     }
 
     private fun previewBeautySettings() {
-        if (!beautyEditing) return
+        if (!beautyEditing || !requestedBeautyEnabled || cameraBindingLocked) return
         beautyProcessor?.updateSettings(beautyPanel.selection(), editing = true,
             showOutline = binding.beautyControls.beautyOutline.isChecked)
     }
@@ -822,21 +894,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun closeBeautyOptions(apply: Boolean) {
-        if (!beautyEditing) return
+        if (!beautyEditing || cameraBindingLocked) return
+        val controls = binding.beautyControls
         if (apply) {
-            saveBeautySettings(beautyPanel.selection(), binding.beautyControls.beautyOutline.isChecked)
+            saveBeautySettings(beautyPanel.selection(), controls.beautyMaster.isChecked,
+                controls.beautyOutline.isChecked, controls.beautyMtEngine.isChecked)
+        } else if (controls.beautyMtEngine.isChecked != mtEngineEnabled) {
+            beautyProcessor?.setMtEnabled(mtEngineEnabled)
         }
         beautyProcessor?.updateSettings(beauty)
         setBeautyEditorVisible(false)
-        if (!beauty.enabled && beautyProcessor != null) cameraProvider?.let { bindCameraUseCases(it) }
+        syncBeautyCameraRoute()
     }
 
     private fun onBeautyFaceStatus(processor: VideoBeautyProcessor, status: VideoBeautyProcessor.FaceStatus) = runOnUiThread {
-        if (!isDestroyed && beautyEditing && beautyProcessor === processor) showBeautyFaceStatus(status)
+        if (!isDestroyed && beautyEditing && requestedBeautyEnabled && beautyProcessor === processor) showBeautyFaceStatus(status)
     }
 
     private fun onBeautyFaceOutline(processor: VideoBeautyProcessor, points: FloatArray?) = runOnUiThread {
-        if (!isDestroyed && beautyEditing && beautyProcessor === processor && binding.beautyControls.beautyOutline.isChecked) {
+        if (!isDestroyed && beautyEditing && requestedBeautyEnabled && beautyProcessor === processor && binding.beautyControls.beautyOutline.isChecked) {
             binding.beautyFaceOutline.setContour(points)
         }
     }
@@ -855,13 +931,26 @@ class MainActivity : AppCompatActivity() {
         setTextColor(ContextCompat.getColor(context, if (found) R.color.accent else R.color.on_dark_secondary))
     }
 
-    private fun saveBeautySettings(settings: BeautySettings, showOutline: Boolean) {
+    private fun saveBeautySettings(settings: BeautySettings, enabled: Boolean, showOutline: Boolean, mtEngine: Boolean) {
         beauty = settings
+        beautyEnabled = enabled
+        mtEngineEnabled = mtEngine
         val edit = beautyPrefs.edit().putInt(KEY_VIDEO_BEAUTY, settings.skin).putInt(KEY_SLIM, settings.slim)
             .putInt(KEY_EYES, settings.eyes).putInt(KEY_FOREHEAD, settings.forehead)
             .putInt(KEY_BRIGHTEN, settings.brighten).putInt(KEY_NOSE, settings.nose)
             .putInt(KEY_CHIN, settings.chin).putInt(KEY_JAW, settings.jaw)
-        edit.putBoolean(KEY_SHOW_OUTLINE, showOutline).apply()
+            .putInt(KEY_RUDDY, settings.ruddy).putInt(KEY_TEMPERATURE, settings.temperature)
+        if (settings.classicWhitening) edit.putBoolean(KEY_CLASSIC_WHITENING, true)
+        else edit.remove(KEY_CLASSIC_WHITENING)
+        edit.putBoolean(KEY_BEAUTY_ENABLED, enabled).putBoolean(KEY_SHOW_OUTLINE, showOutline)
+            .putBoolean(KEY_MT_ENGINE, mtEngine).apply()
+    }
+
+    private fun onMtError(processor: VideoBeautyProcessor, error: Throwable) = runOnUiThread {
+        if (isDestroyed || beautyProcessor !== processor) return@runOnUiThread
+        Log.w(TAG, "MT engine disabled for this camera session; base smoothing remains", error)
+        processor.setMtEnabled(false)
+        toast(R.string.beauty_mt_error)
     }
 
     private fun onTrackingError(processor: VideoBeautyProcessor, error: Throwable) = runOnUiThread {
@@ -892,7 +981,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun switchCamera() {
-        if (activeRecording != null || !hasBothLenses) return
+        if (cameraBindingLocked || !hasBothLenses) return
         val provider = cameraProvider ?: return
         val previousLens = lensFacing
         lensFacing = if (lensFacing == CameraSelector.LENS_FACING_FRONT) {
@@ -909,9 +998,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateCameraControls() = with(binding) {
-        val recording = activeRecording != null
+        val recording = cameraBindingLocked
         val beautyLoading = beautyProcessor != null && !beautyReady
-        val beautyActive = beautyProcessor != null && beauty.enabled && !beautyFailedWhileRecording
+        val settings = if (beautyEditing) beautyPanel.selection() else beauty
+        val beautyActive = requestedBeautyEnabled && beautyProcessor != null && settings.enabled && !beautyFailedWhileRecording
         beautyButton.isSelected = beautyActive
         beautyButton.isEnabled = !recording && !cameraLoading && !importing && videoCapture != null
         ViewCompat.setStateDescription(beautyButton, getString(if (beautyActive) R.string.beauty_on else R.string.beauty_off))
@@ -963,6 +1053,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startRecording() {
+        if (PreviewPair.ENABLED && LiveAb.blocks(beautyProcessor)) {
+            PreviewPair.cancel()
+            android.widget.Toast.makeText(this, "正在恢复默认 M3 路径，请稍后再点录像", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (PreviewPair.ENABLED) PreviewPair.cancel()
         val capture = videoCapture ?: return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             updateCameraControls()
@@ -1073,13 +1169,20 @@ class MainActivity : AppCompatActivity() {
         private const val STATE_SCROLL_STARTED = "scroll_started"
         private const val STATE_LENS = "lens"
         private const val KEY_VIDEO_BEAUTY = "level"
+        private const val KEY_BEAUTY_ENABLED = "beauty_enabled"
         private const val KEY_SLIM = "slim"
         private const val KEY_EYES = "eyes"
         private const val KEY_FOREHEAD = "forehead"
+        private const val KEY_CLASSIC_WHITENING = "classic_whitening"
         private const val KEY_BRIGHTEN = "brighten"
+        private const val KEY_RUDDY = "ruddy"
+        private const val KEY_TEMPERATURE = "temperature"
         private const val KEY_NOSE = "nose"
         private const val KEY_CHIN = "chin"
         private const val KEY_JAW = "jaw"
         private const val KEY_SHOW_OUTLINE = "show_outline"
+        private const val KEY_MT_ENGINE = "mt_engine"
+        // Legacy key selects the backend only when a production beauty effect is needed.
+        private const val KEY_MT_RT_BACKEND = "mt_rt_passthrough"
     }
 }

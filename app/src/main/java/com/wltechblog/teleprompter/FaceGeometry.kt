@@ -12,13 +12,18 @@ internal data class BeautySettings(
     val brighten: Int = skin,
     val nose: Int = 0,
     val chin: Int = 0,
-    val jaw: Int = 0
+    val jaw: Int = 0,
+    val ruddy: Int = 0,
+    val temperature: Int = 0,
+    val classicWhitening: Boolean = false
 ) {
     val reshapes get() = slim > 0 || eyes > 0 || forehead > 0 || nose > 0 || chin != 0 || jaw > 0
-    val enabled get() = skin > 0 || brighten > 0 || reshapes
+    val enabled get() = skin > 0 || brighten > 0 || ruddy > 0 || temperature != 0 || reshapes
 
     companion object {
-        // App-specific preset; keeps both the signed chin slider and the forehead neutral.
+        // Measured one-way controls. Unsupported/signed adjustments remain neutral.
+        val Classic = BeautySettings(skin = 64, brighten = 50, slim = 50, eyes = 50, classicWhitening = true)
+
         val Natural = BeautySettings(skin = 26, brighten = 22, slim = 16, eyes = 13, nose = 10, jaw = 8)
     }
 }

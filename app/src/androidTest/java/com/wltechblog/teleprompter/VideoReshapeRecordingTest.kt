@@ -37,6 +37,25 @@ import org.junit.Test
 /** Real AVC encoder and production SurfaceProcessor, with a repeatable stand-in for camera frames. */
 @SuppressLint("RestrictedApi")
 class VideoReshapeRecordingTest {
+    // JUnit reflects every method signature even for a single release smoke test.
+    private enum class DiagnosticMode { FULL, MATCHED, NATIVE }
+
+    @Test fun classicInDecodedSyntheticMp4() {
+        val chart = ClassicFaceChart
+        val face = Bitmap.createBitmap(chart.pixels(), chart.SIZE, chart.SIZE, Bitmap.Config.ARGB_8888)
+            .apply { density = Bitmap.DENSITY_NONE }
+        val dir = File(instrumentation.targetContext.cacheDir, "mtlab-classic-preset").apply { mkdirs() }
+        try {
+            val samples = chart.profiles.mapIndexed { i, settings ->
+                // A drawn chart need not produce face landmarks. This test isolates the skin controls.
+                val frame = encode(face, settings, File(dir, "profile-$i.mp4"), requireTracking = false, locateCheeks = { chart.cheeks })
+                try { chart.sample(frame::getPixel) } finally { frame.recycle() }
+            }
+            File(dir, "decoded.txt").writeText(samples.joinToString("\n"))
+            chart.verify(samples)
+        } finally { face.recycle() }
+    }
+
     @Test fun slimOnlyIsBakedIntoMp4Frames() {
         val portrait = instrumentation.context.assets.open("reshape_portrait.jpg").use(BitmapFactory::decodeStream)!!
         val original = encode(portrait, BeautySettings())
@@ -53,6 +72,67 @@ class VideoReshapeRecordingTest {
             }
         } finally {
             original.recycle()
+            portrait.recycle()
+        }
+    }
+
+    @Test fun rtSkinAndIndependentTemperatureReachEncodedFrames() = verifyEncodedSkin(mtRt = true)
+
+    @Test fun normalSkinAndIndependentTemperatureReachEncodedFrames() = verifyEncodedSkin(mtRt = false)
+
+    /** Test-owned encoder surface, no Activity or change to the real recording interlock. */
+    @Test fun nativeMaskComparedWith5cInDecodedMp4() {
+        val fixture=instrumentation.context.assets.open("reshape_portrait.jpg").use { requireNotNull(BitmapFactory.decodeStream(it)) }
+        val frames=mutableListOf<Bitmap>()
+        try {
+            val off=encode(fixture,BeautySettings(),mtRt=true,mode=DiagnosticMode.FULL).also(frames::add)
+            val settings=BeautySettings(skin=60,brighten=50)
+            val a=encode(fixture,settings,mtRt=true,mode=DiagnosticMode.MATCHED).also(frames::add)
+            val b=encode(fixture,settings,mtRt=true,mode=DiagnosticMode.NATIVE).also(frames::add)
+            val cheek=Rect(83,105,109,128);val bg=Rect(192,30,218,95)
+            fun stats(frame:Bitmap):Pair<Double,Double> {
+                val values=(cheek.top until cheek.bottom).flatMap { y -> (cheek.left until cheek.right).map { x->Color.red(frame.getPixel(x,y)).toDouble() } }
+                val mean=values.average();return mean to values.map { (it-mean)*(it-mean) }.average()
+            }
+            val (base,var0)=stats(off);val (ma,va)=stats(a);val (mb,vb)=stats(b)
+            assertTrue("no whitening: $base/$ma/$mb",minOf(ma,mb)>base+1)
+            assertTrue("no smoothing: $var0/$va/$vb",maxOf(va,vb)<var0)
+            assertTrue("static mask-chain change",difference(a,b,cheek)<2.0 && difference(a,b,bg)<1.0)
+        } finally { LiveAb.cancel();frames.forEach {it.recycle()};fixture.recycle() }
+    }
+
+    private fun verifyEncodedSkin(mtRt: Boolean) {
+        val portrait = instrumentation.context.assets.open("reshape_portrait.jpg").use(BitmapFactory::decodeStream)!!
+        val frames = mutableListOf<Bitmap>()
+        try {
+            val baseline = encode(portrait, BeautySettings(), mtRt = mtRt).also(frames::add)
+            val skin = encode(portrait, BeautySettings(skin = 60, brighten = 60, ruddy = 60), mtRt = mtRt).also(frames::add)
+            val cold = encode(portrait, BeautySettings(temperature = -60), mtRt = mtRt).also(frames::add)
+            val warm = encode(portrait, BeautySettings(temperature = 60), mtRt = mtRt).also(frames::add)
+            val cheek = Rect(83, 105, 109, 128)
+            val background = Rect(192, 30, 218, 95)
+            fun rgb(frame: Bitmap, box: Rect): DoubleArray {
+                val sum = DoubleArray(3)
+                for (y in box.top until box.bottom) for (x in box.left until box.right) {
+                    val color = frame.getPixel(x, y)
+                    sum[0] += Color.red(color).toDouble()
+                    sum[1] += Color.green(color).toDouble()
+                    sum[2] += Color.blue(color).toDouble()
+                }
+                return sum.map { it / (box.width() * box.height()) }.toDoubleArray()
+            }
+            fun brightness(frame: Bitmap) = rgb(frame, cheek).let { 0.2126 * it[0] + 0.7152 * it[1] + 0.0722 * it[2] }
+            fun rb(frame: Bitmap) = rgb(frame, background).let { it[0] / it[2] }
+            val lift = brightness(skin) - brightness(baseline)
+            val farDifference = difference(baseline, skin, background)
+            val message = "fixture MP4 rt=$mtRt cheek lift=$lift, skin background RGB diff=$farDifference, " +
+                "temperature R/B cold/zero/warm=${rb(cold)}/${rb(baseline)}/${rb(warm)}"
+            Log.i("VideoBeautyRecording", message)
+            instrumentation.sendStatus(0, android.os.Bundle().apply { putString("recording", message) })
+            assertTrue(message, lift > 1 && farDifference < 4 &&
+                rb(cold) < rb(baseline) - 0.01 && rb(warm) > rb(baseline) + 0.01)
+        } finally {
+            frames.forEach(Bitmap::recycle)
             portrait.recycle()
         }
     }
@@ -165,13 +245,15 @@ class VideoReshapeRecordingTest {
 
     @Suppress("DEPRECATION") // The app supports API 24; the Context constructor arrived in API 31.
     private fun encode(
-        photo: Bitmap, settings: BeautySettings, artifact: File? = null, checkGuide: Boolean = false
+        photo: Bitmap, settings: BeautySettings, artifact: File? = null, checkGuide: Boolean = false,
+        mtRt: Boolean = false, mode:DiagnosticMode?=null, requireTracking: Boolean = true,
+        locateCheeks: (FaceGeometry?) -> CheekRegion? = CheekRegion.Companion::from
     ): Bitmap {
         val context = instrumentation.targetContext
         val recording = File.createTempFile("reshape", ".mp4", context.cacheDir)
         val recorder = MediaRecorder()
         val faceFound = AtomicBoolean()
-        val warmTracking = settings.reshapes && !checkGuide
+        val warmTracking = requireTracking && settings.reshapes && !checkGuide
         val guidePoints = AtomicReference<FloatArray>()
         val guideHidden = CountDownLatch(1)
         try {
@@ -192,7 +274,9 @@ class VideoReshapeRecordingTest {
                 }, { _, points ->
                     if (points != null) guidePoints.set(points)
                     else if (guidePoints.get() != null) guideHidden.countDown()
-                })
+                }, onMtError = { _, e -> if (mtRt) error.set(e) }, mtEnabled = mtRt, mtRtPassthrough = mtRt, locateCheeks = locateCheeks)
+            val frameByMarker=mutableMapOf<Int,LiveAb.Frame>();var marker=0
+            if(mode!=null) LiveAb.select(processor, LiveAb.Mode.valueOf(mode.name))
             if (warmTracking || checkGuide) processor.updateSettings(settings, editing = true, showOutline = checkGuide)
             val camera = Proxy.newProxyInstance(CameraInternal::class.java.classLoader,
                 arrayOf(CameraInternal::class.java)) { _, method, _ ->
@@ -209,8 +293,20 @@ class VideoReshapeRecordingTest {
                 recorder.start()
                 fun postFrame() {
                     val canvas = input.lockCanvas(null)
-                    try { canvas.drawBitmap(photo, 0f, 0f, null) } finally { input.unlockCanvasAndPost(canvas) }
+                    val previousPts=if(mode!=null) LiveAb.latest?.pts else null
+                    try {
+                        canvas.drawBitmap(photo, 0f, 0f, null)
+                        if(mode!=null){ marker++;val paint=Paint()
+                            for(i in 0..7){paint.color=if(marker and (1 shl i)!=0) Color.WHITE else Color.BLACK
+                                canvas.drawRect(8f*i,0f,8f*(i+1),12f,paint)} }
+                    } finally { input.unlockCanvasAndPost(canvas) }
                     error.get()?.let { throw AssertionError("Beauty processor failed", it) }
+                    if(mode!=null){
+                        val end=SystemClock.uptimeMillis()+2000
+                        while(LiveAb.latest?.pts==previousPts && SystemClock.uptimeMillis()<end)Thread.sleep(2)
+                        val f=checkNotNull(LiveAb.latest);check(f.pts!=previousPts && f.run.owner.get()===processor && f.mode.name==mode.name && f.valid && !f.restore)
+                        frameByMarker[marker]=f
+                    }
                     SystemClock.sleep(50)
                 }
                 // The first inference is asynchronous. Compare fully tracked recordings, not arbitrary
@@ -250,9 +346,15 @@ class VideoReshapeRecordingTest {
                 reader.setDataSource(recording.absolutePath)
                 val durationMs = requireNotNull(reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)).toLong()
                 // For the outline test inspect a frame *before* the UI guide was switched off.
-                val sampleUs = if (warmTracking) (durationMs - 200).coerceAtLeast(0) * 1000L else 1_750_000L
+                val sampleUs = if (mode!=null || warmTracking) (durationMs - 200).coerceAtLeast(0) * 1000L else 1_750_000L
                 val frame = reader.getFrameAtTime(sampleUs, MediaMetadataRetriever.OPTION_CLOSEST)
                 assertNotNull("Couldn't decode the recorded frame", frame)
+                if(mode!=null){
+                    val decoded=checkNotNull(frame);val id=(0..7).sumOf { if(Color.red(decoded.getPixel(it*8+4,6))>128) 1 shl it else 0 }
+                    val f=frameByMarker.getValue(id);check(f.rtTex>0 && f.lutApplied && f.nativeFaces>0)
+                    if(mode != DiagnosticMode.FULL)check(f.maskOn && f.maskSourcePts>0)
+                    if(mode==DiagnosticMode.NATIVE)check(f.nativeCleared && f.nativeSubmitted>0 && f.nativeSubmitted!=f.skinTex)
+                }
                 artifact?.let { recording.copyTo(it, overwrite = true) }
                 return frame!!
             } finally {

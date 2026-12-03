@@ -69,9 +69,15 @@
     <string name="camera_retry">重试相机</string>
     <string name="switch_camera">翻转镜头</string>
     <string name="beauty_title">录像美颜</string>
-    <string name="beauty_off">0（原画）</string>
+    <string name="beauty_off">已关闭</string>
+    <string name="beauty_off_direct">已关闭 · 原画直通</string>
+    <string name="beauty_master">美颜总开关</string>
     <string name="beauty_strength">磨皮</string>
-    <string name="beauty_bright">提亮</string>
+    <string name="beauty_bright">美白</string>
+    <string name="beauty_ruddy">红润</string>
+    <string name="beauty_temperature">色温</string>
+    <string name="beauty_temperature_cool">偏冷 %1$d</string>
+    <string name="beauty_temperature_warm">偏暖 %1$d</string>
     <string name="beauty_nose">缩鼻翼</string>
     <string name="beauty_chin">下巴长短</string>
     <string name="beauty_chin_shorter">缩短 %1$d</string>
@@ -79,6 +85,9 @@
     <string name="beauty_jaw">收下颌</string>
     <string name="beauty_tab_skin">肤质</string>
     <string name="beauty_tab_shape">美型</string>
+    <string name="beauty_classic">经典美颜</string>
+    <string name="beauty_classic_bright">经典美白</string>
+    <string name="beauty_classic_preview">已预览经典美颜，可继续微调。</string>
     <string name="beauty_natural">一键自然美颜</string>
     <string name="beauty_natural_preview">已预览自然美颜，可继续微调。</string>
     <string name="beauty_slim">精修瘦脸</string>
@@ -87,6 +96,8 @@
     <string name="beauty_on">已开启</string>
     <string name="beauty_hint">拖动实时预览，辅助轮廓不会录入视频。</string>
     <string name="beauty_outline">显示人脸轮廓</string>
+    <string name="beauty_mt_engine">MT 引擎磨皮</string>
+    <string name="beauty_mt_error">MT 引擎不可用，已回退基础磨皮，不影响录像。</string>
     <string name="beauty_face_searching">正在识别人脸…</string>
     <string name="beauty_face_found">已识别人脸</string>
     <string name="beauty_face_unstable">找到脸，五官定位不稳</string>

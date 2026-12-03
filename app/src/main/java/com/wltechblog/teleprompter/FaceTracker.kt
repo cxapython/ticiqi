@@ -49,6 +49,7 @@ internal class FaceTracker(
             image.recycle()
             return
         }
+        if (PreviewPair.ENABLED) LiveAb.trackerQueued()
         executor.execute {
             try {
                 if (!closed.get()) {

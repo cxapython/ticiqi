@@ -40,56 +40,66 @@
         </LinearLayout>
 
         <com.google.android.material.switchmaterial.SwitchMaterial
-            android:id="@+id/beautyOutline"
+            android:id="@+id/beautyMaster"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:minHeight="52dp"
-            android:paddingStart="8dp"
+            android:minHeight="48dp"
             android:saveEnabled="false"
-            android:switchPadding="6dp"
-            android:text="@string/beauty_outline"
+            android:switchPadding="8dp"
+            android:text="@string/beauty_master"
             android:textColor="@color/on_dark" />
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <com.google.android.material.button.MaterialButtonToggleGroup
-            android:id="@+id/beautyTabs"
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/beautyMtEngine"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:layout_marginEnd="8dp"
             android:saveEnabled="false"
-            app:checkedButton="@id/beautyShapeTab"
-            app:selectionRequired="true"
-            app:singleSelection="true">
+            android:switchPadding="6dp"
+            android:text="@string/beauty_mt_engine"
+            android:textColor="@color/on_dark" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/beautySkinTab"
-                style="@style/Widget.Teleprompter.BeautyTab"
-                android:text="@string/beauty_tab_skin" />
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/beautyOutline"
+            android:layout_marginStart="8dp"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:saveEnabled="false"
+            android:switchPadding="6dp"
+            android:text="@string/beauty_outline"
+            android:textColor="@color/on_dark" />
+    </LinearLayout>
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/beautyShapeTab"
-                style="@style/Widget.Teleprompter.BeautyTab"
-                android:text="@string/beauty_tab_shape" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/beautyTabs"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:saveEnabled="false"
+        app:checkedButton="@id/beautyShapeTab"
+        app:selectionRequired="true"
+        app:singleSelection="true">
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/beautyNatural"
+            android:id="@+id/beautySkinTab"
             style="@style/Widget.Teleprompter.BeautyTab"
-            android:layout_width="wrap_content"
-            android:layout_weight="0"
-            android:layout_marginStart="10dp"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:text="@string/beauty_natural"
-            android:textColor="@color/accent" />
-    </LinearLayout>
+            android:text="@string/beauty_tab_skin" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/beautyShapeTab"
+            style="@style/Widget.Teleprompter.BeautyTab"
+            android:text="@string/beauty_tab_shape" />
+    </com.google.android.material.button.MaterialButtonToggleGroup>
 
     <ScrollView
         android:id="@+id/beautyControlScroll"
@@ -103,6 +113,25 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/beautyNatural"
+                    style="@style/Widget.Teleprompter.BeautyTab"
+                    android:text="@string/beauty_natural"
+                    android:textColor="@color/accent" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/beautyClassic"
+                    style="@style/Widget.Teleprompter.BeautyTab"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/beauty_classic"
+                    android:textColor="@color/accent" />
+            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/beautySkinControls"
@@ -143,6 +172,7 @@
                     android:orientation="horizontal">
 
                     <TextView
+                        android:id="@+id/brightLabel"
                         style="@style/Widget.Teleprompter.BeautyLabel"
                         android:layout_width="76dp"
                         android:layout_weight="0"
@@ -159,6 +189,58 @@
 
                     <TextView
                         android:id="@+id/brightValue"
+                        style="@style/Widget.Teleprompter.BeautyValue" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Widget.Teleprompter.BeautyLabel"
+                        android:layout_width="76dp"
+                        android:layout_weight="0"
+                        android:labelFor="@id/ruddyStrength"
+                        android:text="@string/beauty_ruddy" />
+
+                    <androidx.appcompat.widget.AppCompatSeekBar
+                        android:id="@+id/ruddyStrength"
+                        style="@style/Widget.Teleprompter.BeautySlider"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="8dp"
+                        android:contentDescription="@string/beauty_ruddy" />
+
+                    <TextView
+                        android:id="@+id/ruddyValue"
+                        style="@style/Widget.Teleprompter.BeautyValue" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Widget.Teleprompter.BeautyLabel"
+                        android:layout_width="76dp"
+                        android:layout_weight="0"
+                        android:labelFor="@id/temperatureStrength"
+                        android:text="@string/beauty_temperature" />
+
+                    <androidx.appcompat.widget.AppCompatSeekBar
+                        android:id="@+id/temperatureStrength"
+                        style="@style/Widget.Teleprompter.BeautySlider"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="8dp"
+                        android:contentDescription="@string/beauty_temperature" />
+
+                    <TextView
+                        android:id="@+id/temperatureValue"
                         style="@style/Widget.Teleprompter.BeautyValue" />
                 </LinearLayout>
             </LinearLayout>

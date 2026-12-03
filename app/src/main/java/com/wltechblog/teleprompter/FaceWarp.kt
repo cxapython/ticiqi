@@ -8,6 +8,7 @@ internal class FaceWarp {
     private val program = IntArray(1).also {
         GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, it, 0)
     }[0]
+    val tone = ToneUniforms(program)
     private val raw = location("uRawFrame")
     private val skin = location("uSkinLevels")
     private val strength = location("uReshape")
@@ -28,7 +29,7 @@ internal class FaceWarp {
     fun rawFrame(rawFrame: Boolean) = GLES20.glUniform1f(raw, if (rawFrame) 1f else 0f)
 
     fun apply(face: FaceGeometry?, settings: BeautySettings, gain: Float) {
-        GLES20.glUniform2f(skin, settings.skin / VideoBeauty.MAX.toFloat(), settings.brighten / VideoBeauty.MAX.toFloat())
+        if (skin >= 0) VideoBeauty.levels(settings).upload(skin)
         if (face == null || gain <= 0.001f) {
             GLES20.glUniform3f(strength, 0f, 0f, 0f)
             GLES20.glUniform3f(detailsStrength, 0f, 0f, 0f)

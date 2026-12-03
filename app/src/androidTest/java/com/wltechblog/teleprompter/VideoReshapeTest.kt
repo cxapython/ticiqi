@@ -6,7 +6,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PixelFormat
 import android.graphics.SurfaceTexture
+import android.media.ImageReader
+import android.opengl.GLES20
 import android.opengl.Matrix
 import android.os.Handler
 import android.os.Looper
@@ -338,6 +342,255 @@ class VideoReshapeTest {
             SystemClock.sleep(10)
         }
         return false
+    }
+
+    /** Read-only except for temporarily selecting units; restore GL_ACTIVE_TEXTURE before draw. */
+    private fun samplerState(): String {
+        fun get(key: Int) = IntArray(1).also { GLES20.glGetIntegerv(key, it, 0) }[0]
+        val p = get(GLES20.GL_CURRENT_PROGRAM)
+        fun program(key: Int) = IntArray(1).also { GLES20.glGetProgramiv(p, key, it, 0) }[0]
+        val active = get(GLES20.GL_ACTIVE_TEXTURE)
+        val units = sortedSetOf(0, 1, 2)
+        val samplers = (0 until program(GLES20.GL_ACTIVE_UNIFORMS)).mapNotNull { i ->
+            val type = IntArray(1)
+            val name = GLES20.glGetActiveUniform(p, i, IntArray(1), 0, type, 0)
+            if (type[0] != GLES20.GL_SAMPLER_2D && type[0] != 0x8D66) return@mapNotNull null
+            val loc = GLES20.glGetUniformLocation(p, name)
+            val unit = IntArray(1).also { GLES20.glGetUniformiv(p, loc, it, 0) }[0]
+            units.add(unit)
+            "$name:${type[0].toString(16)}@$loc=$unit"
+        }
+        val bindings = try { units.map { unit ->
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+            "$unit:oes=${get(0x8D67)},2d=${get(GLES20.GL_TEXTURE_BINDING_2D)}"
+        } } finally { GLES20.glActiveTexture(active) }
+        return "program=$p linked=${program(GLES20.GL_LINK_STATUS)} active=${active-GLES20.GL_TEXTURE0} samplers=$samplers bindings=$bindings"
+    }
+
+    /** Same Canvas -> SurfaceTexture -> EGL window as NORMAL. No model, M3 or encoder.
+     * Compare the very first window draw (no snapshot yet) to raw FBO and reused window. */
+    @Test fun normalOesFirstDrawAndTrackingSnapshot() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val sourceRed = 202
+        val failures = mutableListOf<String>()
+        for (path in listOf("stock", "beauty-no-mask", "mixed-min", "normal")) {
+            val renderer = OpenGlRenderer()
+            var cameraSampler: String? = null
+            val full = path == "normal" || path == "mixed-min"
+            renderer.init(DynamicRange.SDR, if (path == "stock") ShaderProvider.DEFAULT else object : ShaderProvider {
+                override fun createFragmentShader(sampler: String, coord: String): String {
+                    cameraSampler = sampler
+                    return if (path == "mixed-min") """
+                    #extension GL_OES_EGL_image_external : require
+                    precision mediump float;
+                    varying vec2 $coord;
+                    uniform samplerExternalOES $sampler;
+                    uniform sampler2D uMask;
+                    uniform vec4 uSkinLevels;
+                    uniform float uMaskEnabled;
+                    void main() {
+                        vec3 c = texture2D($sampler, $coord).rgb;
+                        gl_FragColor = vec4(c + 0.08 * uSkinLevels.y * uMaskEnabled * texture2D(uMask, $coord).r, 1.0);
+                    }
+                """.trimIndent() else VideoBeauty.fragmentShader(
+                    0, sampler, coord, SIDE, SIDE, reshape = true, adjustableSkin = true, mtMask = full)
+                }
+            })
+            try {
+                val mask = if (full) MtSkinMask(checkNotNull(cameraSampler)) else null
+                try {
+                    ImageReader.newInstance(SIDE, SIDE, PixelFormat.RGBA_8888, 2).use { reader ->
+                        val pending = LinkedBlockingQueue<Unit>()
+                        reader.setOnImageAvailableListener({ pending.offer(Unit) }, Handler(Looper.getMainLooper()))
+                        renderer.registerOutputSurface(reader.surface)
+                        try {
+                            TestInput(renderer.textureName).use { input ->
+                                input.post { canvas ->
+                                    canvas.drawColor(Color.rgb(83, 96, 108))
+                                    canvas.drawRect(48f, 48f, 176f, 176f, Paint().apply { color = Color.rgb(sourceRed, 164, 139) })
+                                }
+                                val uv = input.textureMatrix()
+                                val warp = if (path == "stock") null else FaceWarp()
+                                warp?.apply(null, BeautySettings(), 0f)
+                                var rgb = emptyList<List<Int>>()
+                                fun window(): List<Int> {
+                                    renderer.render(System.nanoTime(), uv, reader.surface)
+                                    checkNotNull(pending.poll(3, TimeUnit.SECONDS)) { "$path: missing EGL window buffer" }
+                                    return checkNotNull(reader.acquireNextImage()).use { image ->
+                                        val plane = image.planes[0]
+                                        rgb = listOf(112, 12).map { x -> (0..2).map { c ->
+                                            plane.buffer.get(112 * plane.rowStride + x * plane.pixelStride + c).toInt() and 255
+                                        } }
+                                        rgb.map { it.first() }
+                                    }
+                                }
+                                // Once per latched frame, as in NORMAL. No repair after snapshot.
+                                val before = samplerState()
+                                mask?.bindNormalFrame(renderer.textureName)
+                                val first = window()
+                                val firstRgb = rgb
+                                val afterFirst = samplerState()
+                                // White mask stays enabled across the raw tracking snapshot. Do not
+                                // rebind it afterwards: a unit-1 mask would have been replaced/deleted.
+                                val white = if (full) Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) } else null
+                                try { mask?.apply(white, uv, enable = true) } finally { white?.recycle() }
+                                warp?.rawFrame(true)
+                                val snap = renderer.snapshot(size, uv)
+                                val raw = try { listOf(112, 12).map { Color.red(snap.getPixel(it, 112)) } } finally { snap.recycle() }
+                                warp?.rawFrame(false)
+                                val postSnapshot = samplerState()
+                                val next = window()
+                                warp?.apply(null, BeautySettings(brighten = 100), 0f)
+                                val bright = if (full) window() else null
+                                // Same generated pattern, replay 5c's packed (mask,Y,warmth) contract.
+                                // A fresh zero mask suppresses lift; stale evidence falls back to current color.
+                                val guardPair = if (path == "normal") {
+                                    val program = IntArray(1).also { GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, it, 0) }[0]
+                                    val guard = GLES20.glGetUniformLocation(program, "uMaskMotionGuard")
+                                    check(guard >= 0) { "5c debug shader missing guard" }
+                                    listOf(Color.rgb(0, 172, 159), Color.BLACK).map { packed ->
+                                        val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+                                        try { bitmap.eraseColor(packed); mask!!.apply(bitmap, uv, true) } finally { bitmap.recycle() }
+                                        GLES20.glUniform1f(guard, 1f)
+                                        window().first()
+                                    }
+                                } else null
+                                val glError = GLES20.glGetError()
+                                val msg = "$path gl=0x${glError.toString(16)} first=$first rawFbo=$raw after=$next whiteMask=$bright firstRGB=$firstRgb camera=${renderer.textureName} before=[$before] afterFirst=[$afterFirst] postSnapshot=[$postSnapshot] guarded=$guardPair renderer=${GLES20.glGetString(GLES20.GL_RENDERER)}"
+                                instrumentation.sendStatus(0, android.os.Bundle().apply { putString("normalOes", msg) })
+                                val valid = listOf(first, raw, next).all { kotlin.math.abs(it[0] - sourceRed) <= 3 && kotlin.math.abs(it[1] - 83) <= 3 }
+                                if (guardPair != null && (kotlin.math.abs(guardPair[0] - sourceRed) > 3 || guardPair[1] <= guardPair[0] + 5)) failures.add("guard: $msg")
+                                if (glError != GLES20.GL_NO_ERROR || !valid || (bright != null && bright[0] <= first[0] + 5)) failures.add(msg)
+                            }
+                        } finally { renderer.unregisterOutputSurface(reader.surface) }
+                    }
+                } finally { mask?.release() }
+            } finally { renderer.release() }
+        }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    /** One producer post only. Compare window roles before changing any CameraX vertex/FBO state. */
+    @Test fun mixedSamplerRolesOnOneFrame() {
+        val renderer = OpenGlRenderer()
+        var cameraName = ""
+        renderer.init(DynamicRange.SDR, object : ShaderProvider {
+            override fun createFragmentShader(sampler: String, coord: String): String {
+                cameraName = sampler
+                return SamplerRoleProbe.fragment(sampler, coord, "base")
+            }
+        })
+        val failures = mutableListOf<String>()
+        fun report(path: String, role: Int, red: List<Int>, glError: Int) {
+            val expected = if (role == 0) listOf(202, 83) else List(2) { SamplerRoleProbe.sentinel }
+            val row = "$path role=$role red=$red expected=$expected gl=0x${glError.toString(16)}"
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("roleProbe", row) })
+            if (glError != GLES20.GL_NO_ERROR || !red.zip(expected).all { (a,b) -> kotlin.math.abs(a-b) <= 3 }) failures.add(row)
+        }
+        try {
+            TestInput(renderer.textureName).use { input ->
+                input.post { c -> c.drawColor(Color.rgb(83,96,108)); c.drawRect(48f,48f,176f,176f,Paint().apply { color = Color.rgb(202,164,139) }) }
+                val mask = SamplerRoleProbe.texture()
+                try {
+                    val uv = input.textureMatrix()
+                    ImageReader.newInstance(SIDE, SIDE, PixelFormat.RGBA_8888, 2).use { reader ->
+                        val pending = LinkedBlockingQueue<Unit>()
+                        reader.setOnImageAvailableListener({ pending.offer(Unit) }, Handler(Looper.getMainLooper()))
+                        renderer.registerOutputSurface(reader.surface)
+                        try {
+                            val p = IntArray(1).also { GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM,it,0) }[0]
+                            val s = GLES20.glGetUniformLocation(p,cameraName); val m = GLES20.glGetUniformLocation(p,"uMask")
+                            val r = GLES20.glGetUniformLocation(p,"role"); check(minOf(s,m,r) >= 0)
+                            GLES20.glUniform1i(m,2)
+                            for (explicit in listOf(false,true)) for (role in 0..1) {
+                                if (explicit) {
+                                    GLES20.glUseProgram(p); GLES20.glUniform1i(s,0); GLES20.glUniform1i(m,2)
+                                    GLES20.glActiveTexture(GLES20.GL_TEXTURE2); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,mask)
+                                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0); GLES20.glBindTexture(android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES,renderer.textureName)
+                                }
+                                GLES20.glUniform1i(r,role); renderer.render(System.nanoTime(),uv,reader.surface)
+                                checkNotNull(pending.poll(3,TimeUnit.SECONDS)); val red = checkNotNull(reader.acquireNextImage()).use { image ->
+                                    val plane = image.planes[0]; listOf(112,12).map { plane.buffer[112*plane.rowStride+it*plane.pixelStride].toInt() and 255 }
+                                }
+                                report("CameraX explicit=$explicit ${samplerState()}",role,red,GLES20.glGetError())
+                            }
+                            SamplerRoleProbe.direct(renderer.textureName,mask,::report)
+                        } finally { renderer.unregisterOutputSurface(reader.surface) }
+                    }
+                } finally { GLES20.glDeleteTextures(1,intArrayOf(mask),0) }
+            }
+        } finally { renderer.release() }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    /** Independent first draws: same bitmap, fresh renderer/program, input queue and window per cell. */
+    @Test fun firstDrawBindingFactors() {
+        val chart = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888).apply {
+            density = Bitmap.DENSITY_NONE
+            Canvas(this).apply {
+                drawColor(Color.rgb(83, 96, 108))
+                drawRect(48f, 48f, 176f, 176f, Paint().apply { color = Color.rgb(202, 164, 139) })
+            }
+        }
+        val failures = mutableListOf<String>()
+        try {
+            // bit 0 = program, bit 1 = sampler writes, bit 2 = texture binds.
+            for (bits in listOf(0, 7, 1, 2, 4, 3, 5, 6)) for (role in 0..1) {
+                val renderer = OpenGlRenderer()
+                var cameraName = ""
+                renderer.init(DynamicRange.SDR, object : ShaderProvider {
+                    override fun createFragmentShader(sampler: String, coord: String): String {
+                        cameraName = sampler
+                        return SamplerRoleProbe.fragment(sampler, coord, "base")
+                    }
+                })
+                try {
+                    TestInput(renderer.textureName).use { input ->
+                        input.post { it.drawBitmap(chart, 0f, 0f, null) }
+                        val uv = input.textureMatrix()
+                        val mask = SamplerRoleProbe.texture()
+                        try {
+                            ImageReader.newInstance(SIDE, SIDE, PixelFormat.RGBA_8888, 2).use { reader ->
+                                val pending = LinkedBlockingQueue<Unit>()
+                                reader.setOnImageAvailableListener({ pending.offer(Unit) }, Handler(Looper.getMainLooper()))
+                                renderer.registerOutputSurface(reader.surface)
+                                try {
+                                    val p = IntArray(1).also { GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, it, 0) }[0]
+                                    val s = GLES20.glGetUniformLocation(p, cameraName)
+                                    val m = GLES20.glGetUniformLocation(p, "uMask")
+                                    val r = GLES20.glGetUniformLocation(p, "role")
+                                    check(minOf(s, m, r) >= 0)
+                                    GLES20.glUniform1i(m, 2) // Common baseline, including default.
+                                    if (bits and 1 != 0) GLES20.glUseProgram(p)
+                                    if (bits and 2 != 0) { GLES20.glUniform1i(s, 0); GLES20.glUniform1i(m, 2) }
+                                    if (bits and 4 != 0) {
+                                        GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+                                        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mask)
+                                        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                                        GLES20.glBindTexture(android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES, renderer.textureName)
+                                    }
+                                    GLES20.glUniform1i(r, role) // Same point in every cell; never update between draws.
+                                    val expected = if (role == 0) listOf(202, 83) else List(2) { SamplerRoleProbe.sentinel }
+                                    for (draw in 1..2) {
+                                        renderer.render(System.nanoTime(), uv, reader.surface)
+                                        val error = GLES20.glGetError()
+                                        checkNotNull(pending.poll(3, TimeUnit.SECONDS)) { "No window bits=$bits role=$role draw=$draw" }
+                                        val red = checkNotNull(reader.acquireNextImage()).use { image ->
+                                            val plane = image.planes[0]
+                                            listOf(112, 12).map { x -> plane.buffer[112*plane.rowStride + x*plane.pixelStride].toInt() and 255 }
+                                        }
+                                        val row = "bits=$bits role=$role draw=$draw red=$red expected=$expected gl=0x${error.toString(16)}"
+                                        InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("firstDraw", row) })
+                                        if (error != 0 || red.indices.any { kotlin.math.abs(red[it]-expected[it]) > 3 }) failures.add(row)
+                                    }
+                                } finally { renderer.unregisterOutputSurface(reader.surface) }
+                            }
+                        } finally { GLES20.glDeleteTextures(1, intArrayOf(mask), 0) }
+                    }
+                } finally { renderer.release() }
+            }
+        } finally { chart.recycle() }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 
     private fun withTexture(adjustableSkin: Boolean = false, test: (OpenGlRenderer, FaceWarp, TestInput) -> Unit) {
